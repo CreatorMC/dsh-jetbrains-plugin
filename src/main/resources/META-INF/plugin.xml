@@ -1,0 +1,41 @@
+<!-- Plugin Configuration File: https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html -->
+<idea-plugin>
+    <!-- Unique identifier of the plugin. It should be FQN, cannot be changed between the plugin versions. -->
+    <id>com.creatormc.DSHJetbrainsPlugin</id>
+
+    <!-- Public plugin name should be written in Title Case.
+         Guidelines: https://plugins.jetbrains.com/docs/marketplace/best-practices-for-listing.html#plugin-name -->
+    <name>DSHJetbrainsPlugin</name>
+
+    <!-- A displayed Vendor name or Organization ID displayed on the Plugins Page. -->
+    <vendor url="https://www.yourcompany.com">YourCompany</vendor>
+
+    <!-- Description of the plugin displayed on the Plugin Page and IDE Plugin Manager.
+         Guidelines: https://plugins.jetbrains.com/docs/marketplace/best-practices-for-listing.html#plugin-description -->
+    <description><![CDATA[
+        Enter short description for your plugin here.<br>
+        <em>most HTML tags may be used</em>
+    ]]></description>
+
+    <!-- Product and plugin compatibility requirements.
+         Read more: https://plugins.jetbrains.com/docs/intellij/plugin-compatibility.html -->
+    <depends>com.intellij.modules.platform</depends>
+
+    <resource-bundle>messages.MyMessageBundle</resource-bundle>
+    <!-- Extensions defined by the plugin.
+         Read more: https://plugins.jetbrains.com/docs/intellij/plugin-extension-points.html -->
+    <extensions defaultExtensionNs="com.intellij">
+        <toolWindow id="MyToolWindow"
+                    anchor="right"
+                    factoryClass="com.creatormc.dsh.ui.DshToolWindowFactory"
+                    icon="AllIcons.Toolwindows.ToolWindowPalette"/>
+        <applicationService serviceImplementation="com.creatormc.dsh.settings.DshSettingsService"/>
+        <projectService serviceImplementation="com.creatormc.dsh.settings.DshProjectProcessService"/>
+        <applicationConfigurable id="com.creatormc.dsh.settings"
+                                 parentId="tools"
+                                 key="settings.name"
+                                 bundle="messages.MyMessageBundle"
+                                 instance="com.creatormc.dsh.settings.DshSettingsConfigurable"/>
+        <postStartupActivity implementation="com.creatormc.dsh.settings.DshProjectStartupActivity"/>
+    </extensions>
+</idea-plugin>
