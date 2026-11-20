@@ -51,20 +51,6 @@ class DshSettingsValidatorTest {
     }
 
     @Test
-    fun missingExecutablePathRequiresConfigurationEvenWhenAutomaticStartupIsDisabled() {
-        val missing = DshSettingsState()
-        assertEquals(DshProjectProcessService.Status.NeedsConfiguration, DshProcessStatusPolicy.statusForSettings(missing))
-
-        missing.autoStartOnProjectOpen = false
-        assertEquals(DshProjectProcessService.Status.NeedsConfiguration, DshProcessStatusPolicy.statusForSettings(missing))
-
-        missing.dshExecutablePath = "dsh.cmd"
-        assertEquals(DshProjectProcessService.Status.Disabled, DshProcessStatusPolicy.statusForSettings(missing))
-        missing.autoStartOnProjectOpen = true
-        assertNull(DshProcessStatusPolicy.statusForSettings(missing))
-    }
-
-    @Test
     fun processOutputTailKeepsOnlyTheMostRecentCharacters() {
         val tail = DshProcessOutputTail(maxCharacters = 6)
         tail.append("abc")

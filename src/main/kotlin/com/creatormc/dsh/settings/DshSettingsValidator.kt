@@ -1,9 +1,10 @@
 package com.creatormc.dsh.settings
 
 import java.io.File
+import java.nio.file.InvalidPathException
 
 object DshSettingsValidator {
-    fun validate(state: DshSettingsState): String? {
+    fun validate(state: DshSettingsState, checkHomeDirectory: Boolean = true): String? {
         val portText = state.port.trim()
         if (portText.isNotEmpty()) {
             val port = portText.toIntOrNull()
@@ -12,15 +13,14 @@ object DshSettingsValidator {
             }
         }
 
-        val home = resolveDshHome(state.dshHome)
-        if (home.isBlank()) return DshBundle.message("settings.error.home.empty")
-        val homeFile = File(home)
-        val homeIsWindowsDrivePath = Regex("^[A-Za-z]:[\\\\/].+").matches(home)
-        if (homeFile.exists() && !homeFile.isDirectory) {
-            return DshBundle.message("settings.error.home.directory")
+        if (state.dshHome.isBlank()) return DshBundle.message("settings.error.home.empty")
+        val home = try {
+            File(resolveDshHome(state.dshHome))
+        } catch (_: InvalidPathException) {
+            return DshBundle.message("settings.error.home.path")
         }
-        if (homeFile.isAbsolute.not() && !homeIsWindowsDrivePath) {
-            return DshBundle.message("settings.error.home.absolute")
+        if (checkHomeDirectory && home.exists() && !home.isDirectory) {
+            return DshBundle.message("settings.error.home.directory")
         }
         return null
     }

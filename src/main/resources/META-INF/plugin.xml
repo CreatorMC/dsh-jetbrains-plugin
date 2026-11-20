@@ -31,11 +31,11 @@
                     icon="AllIcons.Toolwindows.ToolWindowPalette"/>
         <applicationService serviceImplementation="com.creatormc.dsh.settings.DshSettingsService"/>
         <projectService serviceImplementation="com.creatormc.dsh.settings.DshProjectProcessService"/>
-        <applicationConfigurable id="com.creatormc.dsh.settings"
-                                 parentId="tools"
-                                 key="settings.name"
-                                 bundle="messages.MyMessageBundle"
-                                 instance="com.creatormc.dsh.settings.DshSettingsConfigurable"/>
-        <postStartupActivity implementation="com.creatormc.dsh.settings.DshProjectStartupActivity"/>
+        <projectService serviceImplementation="com.creatormc.dsh.settings.DshProjectSessionService"/>
+        <projectConfigurable id="com.creatormc.dsh.settings"
+                             parentId="tools"
+                             key="settings.name"
+                             bundle="messages.MyMessageBundle"
+                             instance="com.creatormc.dsh.settings.DshSettingsConfigurable"/>
     </extensions>
 </idea-plugin>

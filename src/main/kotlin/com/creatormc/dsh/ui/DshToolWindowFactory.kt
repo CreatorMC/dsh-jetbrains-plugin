@@ -1,102 +1,179 @@
 package com.creatormc.dsh.ui
 
 import com.creatormc.dsh.settings.DshBundle
-import com.creatormc.dsh.settings.DshProjectProcessService
+import com.creatormc.dsh.settings.DshConnectionMode
+import com.creatormc.dsh.settings.DshProjectSessionService
+import com.creatormc.dsh.settings.DshSessionController
+import com.creatormc.dsh.settings.DshSessionStatus
 import com.creatormc.dsh.settings.DshSettingsConfigurable
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.options.ShowSettingsUtil
+import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.CheckedDisposable
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
+import com.intellij.ui.AnimatedIcon
+import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBPanel
 import com.intellij.ui.content.ContentFactory
+import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
 import java.awt.event.HierarchyEvent
-import java.awt.event.HierarchyListener
-import javax.swing.JLabel
-import javax.swing.JPanel
+import java.net.URI
+import javax.swing.JComponent
 import javax.swing.SwingConstants
 
-/** Creates the DeepSeek Harness browser panel lazily when the user first opens it. */
+/** Creates the browser lazily, only when the project tool window is actually visible. */
 class DshToolWindowFactory internal constructor(
     private val browserSurfaceFactory: BrowserSurfaceFactory,
-) : ToolWindowFactory {
+) : ToolWindowFactory, DumbAware {
     constructor() : this(FallbackBrowserSurfaceFactory(JcefBrowserSurfaceFactory))
 
-    override fun shouldBeAvailable(project: Project): Boolean = true
-
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
-        val panel = JPanel(BorderLayout())
-        panel.add(JLabel(DshBundle.message("toolwindow.status.starting"), SwingConstants.CENTER), BorderLayout.CENTER)
-        val windowContent = ContentFactory.getInstance().createContent(panel, "", false)
-        val contentLifetime = Disposer.newDisposable("DeepSeekHarnessToolWindowContent")
-        windowContent.setDisposer(contentLifetime)
-        val processService = project.getService(DshProjectProcessService::class.java)
-        var browserSurface: BrowserSurface? = null
-        var lastReadyUrl: java.net.URI? = null
-        fun showBrowser(uri: java.net.URI?) {
-            val existing = browserSurface
-            if (existing != null) {
-                if (existing.component.parent !== panel) {
-                    panel.removeAll()
-                    panel.add(existing.component, BorderLayout.CENTER)
-                    panel.revalidate()
-                    panel.repaint()
-                }
-                if (uri != null) existing.navigate(uri)
-                return
-            }
-            val created = browserSurfaceFactory.create(contentLifetime)
-            browserSurface = created
-            panel.removeAll()
-            panel.add(created.component, BorderLayout.CENTER)
-            if (uri != null) created.navigate(uri)
-            panel.revalidate()
-            panel.repaint()
+        val lifetime = Disposer.newCheckedDisposable("DeepSeek Harness tool window")
+        val controller = project.getService(DshProjectSessionService::class.java).controller
+        val view = ToolWindowView(project, controller, browserSurfaceFactory, lifetime)
+        val content = ContentFactory.getInstance().createContent(view.panel, "", false).apply {
+            setDisposer(lifetime)
+            isCloseable = false
         }
-
-        fun showMissingSettings() {
-            panel.removeAll()
-            panel.add(MissingSettingsPanel.create {
-                ShowSettingsUtil.getInstance().showSettingsDialog(project, DshSettingsConfigurable::class.java)
-            }, BorderLayout.CENTER)
-            panel.revalidate()
-            panel.repaint()
-        }
-
-        val updateStatus: (DshProjectProcessService.Status) -> Unit = { status ->
-            when (status) {
-                is DshProjectProcessService.Status.Ready -> {
-                    lastReadyUrl = status.uri
-                    if (panel.isShowing) showBrowser(status.uri)
-                    else setPanelMessage(panel, DshBundle.message("toolwindow.status.ready"))
-                }
-                DshProjectProcessService.Status.Starting -> setPanelMessage(panel, DshBundle.message("toolwindow.status.starting"))
-                DshProjectProcessService.Status.NeedsConfiguration -> showMissingSettings()
-                DshProjectProcessService.Status.Disabled -> setPanelMessage(panel, DshBundle.message("toolwindow.status.disabled"))
-                DshProjectProcessService.Status.Stopped -> setPanelMessage(panel, DshBundle.message("toolwindow.status.stopped"))
-                is DshProjectProcessService.Status.Failed -> setPanelMessage(panel, status.message)
+        Disposer.register(lifetime, controller.subscribe(view::render))
+        view.panel.addHierarchyListener { event ->
+            if (event.changeFlags and HierarchyEvent.SHOWING_CHANGED.toLong() != 0L && !lifetime.isDisposed) {
+                controller.windowVisibilityChanged(view.panel.isShowing)
+                if (view.panel.isShowing) view.render(controller.status)
             }
         }
-        val processSubscription = processService.subscribe(updateStatus)
-        Disposer.register(contentLifetime, processSubscription)
-
-        val browserInitializer = object : HierarchyListener {
-            override fun hierarchyChanged(event: HierarchyEvent) {
-                if (event.changeFlags and HierarchyEvent.SHOWING_CHANGED.toLong() == 0L || !panel.isShowing) return
-                val readyUrl = lastReadyUrl ?: return
-                panel.removeHierarchyListener(this)
-                // JCEF native resources are created only once the tool window is actually shown.
-                showBrowser(readyUrl)
-            }
-        }
-        panel.addHierarchyListener(browserInitializer)
-        toolWindow.contentManager.addContent(windowContent)
+        toolWindow.contentManager.addContent(content)
+        controller.windowVisibilityChanged(view.panel.isShowing)
     }
 
-    private fun setPanelMessage(panel: JPanel, message: String) {
+    companion object {
+        const val ID = "MyToolWindow" // Keep existing tool window layout and stripe preferences.
+    }
+}
+
+private class ToolWindowView(
+    private val project: Project,
+    private val controller: DshSessionController,
+    private val browserFactory: BrowserSurfaceFactory,
+    private val lifetime: CheckedDisposable,
+) {
+    val panel = JBPanel<JBPanel<*>>(BorderLayout())
+    private var browser: BrowserView? = null
+
+    fun render(status: DshSessionStatus) {
+        when (status) {
+            is DshSessionStatus.OpeningRemote -> showBrowser(status.id, status.uri, remotePending = true)
+            is DshSessionStatus.Ready -> showBrowser(status.id, status.uri, remotePending = false)
+            is DshSessionStatus.Starting -> showStatus(
+                if (status.mode == DshConnectionMode.LOCAL) DshBundle.message("toolwindow.status.starting")
+                else DshBundle.message("toolwindow.status.connecting"),
+                busy = true,
+            )
+            is DshSessionStatus.NeedsConfiguration -> {
+                discardBrowser()
+                setContent(MissingSettingsPanel.create(status.mode) {
+                    ShowSettingsUtil.getInstance().showSettingsDialog(project, DshSettingsConfigurable::class.java)
+                })
+            }
+            is DshSessionStatus.Failed -> showStatus(status.message)
+            DshSessionStatus.StoppingLocal -> showStatus(DshBundle.message("toolwindow.status.stopping"), busy = true)
+            DshSessionStatus.LocalStopFailed -> showStatus(DshBundle.message("process.error.stop.timeout"))
+            DshSessionStatus.Disabled -> showStatus(DshBundle.message("toolwindow.status.disabled"))
+            DshSessionStatus.Idle -> showStatus(DshBundle.message("toolwindow.status.stopped"))
+        }
+    }
+
+    private fun showBrowser(id: Long, uri: URI, remotePending: Boolean) {
+        val existing = browser
+        if (existing?.id == id) {
+            if (!remotePending) existing.removeProgress()
+            return
+        }
+        discardBrowser()
+        if (!panel.isShowing) {
+            setContent(statusLabel(
+                if (remotePending) DshBundle.message("toolwindow.status.connecting")
+                else DshBundle.message("toolwindow.status.ready"),
+                remotePending,
+            ))
+            return
+        }
+
+        val browserLifetime = Disposer.newCheckedDisposable(lifetime, "DeepSeek Harness browser session")
+        try {
+            val surface = browserFactory.create(browserLifetime)
+            val view = BrowserView(id, browserLifetime, surface.component, remotePending)
+            browser = view
+            setContent(view.panel)
+            if (remotePending) {
+                surface.navigate(uri) { result ->
+                    when (result) {
+                        BrowserLoadResult.Loaded -> controller.remoteLoaded(id)
+                        BrowserLoadResult.Unavailable -> controller.remoteFailed(id, DshBundle.message("browser.fallback"))
+                        BrowserLoadResult.NetworkError -> controller.remoteFailed(id, DshBundle.message("remote.error.network"))
+                        is BrowserLoadResult.HttpError -> controller.remoteFailed(
+                            id, DshBundle.message("remote.error.http", result.statusCode.toString()),
+                        )
+                    }
+                }
+            } else {
+                surface.navigate(uri)
+            }
+        } catch (_: Exception) {
+            browserFailed(id, browserLifetime, remotePending)
+        } catch (_: LinkageError) {
+            browserFailed(id, browserLifetime, remotePending)
+        }
+    }
+
+    private fun browserFailed(id: Long, browserLifetime: CheckedDisposable, remotePending: Boolean) {
+        if (browser?.id == id) discardBrowser()
+        else if (!browserLifetime.isDisposed) Disposer.dispose(browserLifetime)
+        val message = DshBundle.message("browser.fallback")
+        if (remotePending) controller.remoteFailed(id, message) else showStatus(message)
+    }
+
+    private fun showStatus(message: String, busy: Boolean = false) {
+        discardBrowser()
+        setContent(statusLabel(message, busy))
+    }
+
+    private fun discardBrowser() {
+        val previous = browser ?: return
+        browser = null
+        panel.remove(previous.panel)
+        Disposer.dispose(previous.lifetime)
+    }
+
+    private fun setContent(component: JComponent) {
         panel.removeAll()
-        panel.add(JLabel(message, SwingConstants.CENTER), BorderLayout.CENTER)
+        panel.add(component, BorderLayout.CENTER)
         panel.revalidate()
         panel.repaint()
     }
+
+    private class BrowserView(val id: Long, val lifetime: Disposable, component: JComponent, pending: Boolean) {
+        private val progress = if (pending) statusLabel(DshBundle.message("toolwindow.status.connecting"), true) else null
+        val panel = JBPanel<JBPanel<*>>(BorderLayout()).apply {
+            progress?.let { add(it, BorderLayout.NORTH) }
+            add(component, BorderLayout.CENTER)
+        }
+
+        fun removeProgress() {
+            progress?.takeIf { it.parent === panel }?.let {
+                panel.remove(it)
+                panel.revalidate()
+                panel.repaint()
+            }
+        }
+    }
+}
+
+private fun statusLabel(message: String, busy: Boolean): JBLabel = JBLabel(message, SwingConstants.CENTER).apply {
+    border = JBUI.Borders.empty(8)
+    if (busy) icon = AnimatedIcon.Default.INSTANCE
 }
