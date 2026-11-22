@@ -3,6 +3,17 @@
 [![Twitter Follow](https://img.shields.io/badge/follow-%40JBPlatform-1DA1F2?logo=twitter)](https://twitter.com/JBPlatform)
 [![Developers Forum](https://img.shields.io/badge/JetBrains%20Platform-Join-blue)][jb:forum]
 
+## Local DeepSeek Harness settings
+
+In **Settings → Tools → DeepSeek Harness**, select local startup and enter or browse for the
+DSH command. Windows supports a `.cmd` launcher; on macOS and Linux, select the DSH executable
+or an executable script (not a shell command line).
+
+Leave **DSH_HOME directory** empty to use the `DSH_HOME` environment variable inherited by the IDE.
+If the variable is unset or blank, DSH uses `~/.dsh` on Windows, macOS, and Linux. Entering or
+selecting a directory takes precedence over the variable. Existing saved paths stay configured;
+clear the field and apply the settings to switch back to the inherited value.
+
 ## Plugin template structure
 
 A generated project contains the following content structure:

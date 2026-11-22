@@ -3,34 +3,50 @@ package com.creatormc.dsh.settings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.File
 
 class DshSettingsValidatorTest {
+    @get:Rule val temporaryFolder = TemporaryFolder()
+
     @Test
-    fun defaultsUseCurrentUserHomeAndAutoStart() {
+    fun defaultsLeaveHomeUnsetAndEnableAutoStart() {
         val state = DshSettingsState()
-        val userHome = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
-            System.getenv("USERPROFILE")?.takeIf { it.isNotBlank() } ?: System.getProperty("user.home")
-        } else {
-            System.getProperty("user.home")
-        }
-        assertEquals(File(userHome, ".dsh").absoluteFile.normalize().path, state.dshHome)
+        assertEquals("", state.dshHome)
         assertTrue(state.autoStartOnProjectOpen)
-        assertEquals(state.dshHome, DshSettingsValidator.commandEnvironment(state)["DSH_HOME"])
-        assertEquals("C:\\Users\\Alice\\.dsh", DshSettingsValidator.resolveDshHome(DshSettingsState.LEGACY_DEFAULT_DSH_HOME, "C:\\Users\\Alice"))
+        assertNull(DshSettingsValidator.validate(state))
+        assertTrue(DshSettingsValidator.commandEnvironment(state).isEmpty())
+
+        state.dshHome = " \t "
+        assertNull(DshSettingsValidator.validate(state))
+        assertTrue(DshSettingsValidator.commandEnvironment(state).isEmpty())
     }
 
     @Test
-    fun oldPlaceholderSettingIsUpgradedWithoutChangingCustomPaths() {
-        val service = DshSettingsService()
-        val legacy = DshSettingsState().also { it.dshHome = DshSettingsState.LEGACY_DEFAULT_DSH_HOME }
-        service.loadState(legacy)
-        assertEquals(DshSettingsState.DEFAULT_DSH_HOME, service.settings().dshHome)
+    fun explicitHomeExpandsHomePrefixesAndNormalizesThePath() {
+        val userHome = temporaryFolder.root
+        val expected = userHome.toPath().resolve(".dsh")
+        listOf("~", "\$USER_HOME\$", "%USERPROFILE%", "\$HOME").forEach { prefix ->
+            assertEquals(expected, DshSettingsValidator.resolveDshHome("  $prefix/test/../.dsh  ", userHome.path))
+        }
+        assertEquals(userHome.toPath(), DshSettingsValidator.resolveDshHome("~", userHome.path))
+        assertEquals(expected, DshSettingsValidator.resolveDshHome("~\\.dsh", userHome.path))
+    }
 
-        val custom = DshSettingsState().also { it.dshHome = "C:\\Other\\dsh-data" }
-        service.loadState(custom)
-        assertEquals(custom.dshHome, service.settings().dshHome)
+    @Test
+    fun rejectsInvalidExplicitHomeButAllowsDirectoriesThatDoNotYetExist() {
+        val file = temporaryFolder.newFile()
+        val state = DshSettingsState(dshHome = file.path)
+        assertEquals(DshBundle.message("settings.error.home.directory"), DshSettingsValidator.validate(state))
+        assertNull(DshSettingsValidator.validate(state, checkHomeDirectory = false))
+
+        state.dshHome = File(temporaryFolder.root, "future home").path
+        assertNull(DshSettingsValidator.validate(state))
+
+        state.dshHome = "invalid\u0000path"
+        assertEquals(DshBundle.message("settings.error.home.path"), DshSettingsValidator.validate(state, checkHomeDirectory = false))
     }
 
     @Test
@@ -71,17 +87,5 @@ class DshSettingsValidatorTest {
         val html = DshProcessDiagnostics.exitHtmlMessage(1, "failed <script>\nline two")
         assertTrue(html.contains("failed &lt;script&gt;<br>line two"))
         assertTrue(!html.contains("<script>"))
-    }
-
-    @Test
-    fun commandUsesConfiguredCmdScriptAndDshHomeEnvironment() {
-        val state = DshSettingsState().also {
-            it.dshExecutablePath = "C:\\Tools\\dsh.cmd"
-            it.port = ""
-            it.dshHome = DshSettingsState.LEGACY_DEFAULT_DSH_HOME
-        }
-        assertEquals(listOf("web", "--port", "0", "--no-open"), DshSettingsValidator.commandArguments(state))
-        assertEquals(listOf("/d", "/s", "/c", "call", "C:\\Tools\\dsh.cmd", "web", "--port", "0", "--no-open"), DshSettingsValidator.commandInterpreterArguments(state))
-        assertEquals("C:\\Users\\Alice\\.dsh", DshSettingsValidator.commandEnvironment(state, "C:\\Users\\Alice")["DSH_HOME"])
     }
 }

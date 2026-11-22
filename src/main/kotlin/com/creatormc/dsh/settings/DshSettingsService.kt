@@ -23,8 +23,8 @@ class DshSettingsService internal constructor(
     @Synchronized
     override fun loadState(state: DshSettingsState) {
         this.state = state.copyState().also {
-            if (it.dshHome == DshSettingsState.LEGACY_DEFAULT_DSH_HOME) {
-                it.dshHome = DshSettingsState.DEFAULT_DSH_HOME
+            if (it.dshHome.isBlank() || it.dshHome == DshSettingsState.LEGACY_DEFAULT_DSH_HOME) {
+                it.dshHome = ""
             }
             it.sanitizeRemoteAddress()
         }

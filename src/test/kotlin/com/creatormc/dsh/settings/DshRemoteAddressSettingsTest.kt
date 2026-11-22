@@ -11,10 +11,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class DshRemoteAddressSettingsTest {
     @Test
-    fun legacyXmlDefaultsToLocalAndKeepsLocalPreferences() {
+    fun legacyXmlDefaultsToLocalAndMigratesTheOldHomePlaceholder() {
         val legacy = Element("DeepSeekHarnessSettings")
             .addContent(option("dshHome", DshSettingsState.LEGACY_DEFAULT_DSH_HOME))
             .addContent(option("autoStartOnProjectOpen", "false"))
@@ -23,12 +24,30 @@ class DshRemoteAddressSettingsTest {
 
         val state = service.settings()
         assertEquals(DshConnectionMode.LOCAL, state.connectionMode)
-        assertEquals(DshSettingsState.DEFAULT_DSH_HOME, state.dshHome)
+        assertEquals("", state.dshHome)
         assertEquals("", state.remoteAddress)
         assertFalse(state.autoStartOnProjectOpen)
         assertFalse(state.remoteAddressHasPrivateSuffix)
         assertEquals(state, state.copyState())
         assertNotSame(state, state.copyState())
+    }
+
+    @Test
+    fun blankHomeStaysBlankAndPreviouslySavedPathsRemainExplicit() {
+        val service = DshSettingsService(FakeStore())
+        val options = Element("DeepSeekHarnessSettings")
+        service.loadState(XmlSerializer.deserialize(options, DshSettingsState::class.java))
+        assertEquals("", service.settings().dshHome)
+
+        val oldPath = File(System.getProperty("user.home"), ".dsh").path
+        options.addContent(option("dshHome", oldPath))
+        service.loadState(XmlSerializer.deserialize(options, DshSettingsState::class.java))
+        assertEquals(oldPath, service.settings().dshHome)
+
+        service.update { it.dshHome = "   " }
+        val reloaded = DshSettingsService(FakeStore())
+        reloaded.loadState(XmlSerializer.deserialize(XmlSerializer.serialize(service.getState()), DshSettingsState::class.java))
+        assertEquals("", reloaded.settings().dshHome)
     }
 
     @Test

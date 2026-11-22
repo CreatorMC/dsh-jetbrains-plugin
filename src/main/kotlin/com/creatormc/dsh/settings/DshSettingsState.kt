@@ -6,7 +6,7 @@ enum class DshConnectionMode { LOCAL, REMOTE }
 data class DshSettingsState(
     var dshExecutablePath: String = "",
     var port: String = "",
-    var dshHome: String = DEFAULT_DSH_HOME,
+    var dshHome: String = "", // Empty means inherit DSH_HOME and let DSH resolve its default.
     var autoStartOnProjectOpen: Boolean = true,
     var connectionMode: DshConnectionMode = DshConnectionMode.LOCAL,
     var remoteAddress: String = "",
@@ -17,10 +17,6 @@ data class DshSettingsState(
     fun copyState(): DshSettingsState = copy()
 
     companion object {
-        const val LEGACY_DEFAULT_DSH_HOME = "\$USER_HOME\$/.dsh"
-
-        // Show the actual directory passed to DSH instead of a placeholder in settings.
-        val DEFAULT_DSH_HOME: String
-            get() = DshSettingsValidator.resolveDshHome(LEGACY_DEFAULT_DSH_HOME)
+        internal const val LEGACY_DEFAULT_DSH_HOME = "\$USER_HOME\$/.dsh"
     }
 }

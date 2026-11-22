@@ -1,7 +1,6 @@
 package com.creatormc.dsh.settings
 
 import com.creatormc.dsh.integration.DshReadyUrl
-import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.OSProcessHandler
 import com.intellij.execution.process.ProcessEvent
 import com.intellij.execution.process.ProcessListener
@@ -10,7 +9,6 @@ import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import com.intellij.util.concurrency.AppExecutorUtil
-import java.io.File
 import java.net.URI
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledFuture
@@ -49,7 +47,7 @@ internal class DshProjectProcessService(private val project: Project) : Disposab
                 if (isCurrent(ticket)) launch(settings, ticket, onEvent)
             } catch (failure: Exception) {
                 current?.takeIf { it.ticket == ticket }?.let(::terminate)
-                log.warn("Failed to start the configured DSH command script", failure)
+                log.warn("Failed to start the configured DSH command", failure)
                 if (isCurrent(ticket)) {
                     onEvent(DshProcessEvent.Failed(DshBundle.message("process.error.start", failure.message ?: failure.javaClass.simpleName)))
                 }
@@ -78,14 +76,7 @@ internal class DshProjectProcessService(private val project: Project) : Disposab
     }
 
     private fun launch(settings: DshSettingsState, ticket: Long, onEvent: (DshProcessEvent) -> Unit) {
-        val script = File(settings.dshExecutablePath).absoluteFile
-        val commandLine = GeneralCommandLine("cmd.exe")
-            .withParameters(DshSettingsValidator.commandInterpreterArguments(settings))
-            .withWorkDirectory(project.basePath?.takeIf { it.isNotBlank() } ?: script.parent)
-            .withEnvironment(DshSettingsValidator.commandEnvironment(settings))
-            .withRedirectErrorStream(true)
-            .withParentEnvironmentType(GeneralCommandLine.ParentEnvironmentType.SYSTEM)
-        val run = Run(ticket, OSProcessHandler(commandLine))
+        val run = Run(ticket, OSProcessHandler(localDshCommandLine(settings, project.basePath)))
         current = run
         val outputTail = DshProcessOutputTail()
         run.handler.addProcessListener(object : ProcessListener {

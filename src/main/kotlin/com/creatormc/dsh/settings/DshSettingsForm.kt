@@ -30,8 +30,10 @@ internal class DshSettingsForm(
     private val port = JBTextField(12).apply {
         emptyText.text = DshBundle.message("settings.port.empty")
     }
-    private val home = TextFieldWithBrowseButton(JBTextField()).apply {
-        toolTipText = DshBundle.message("settings.home.tooltip", DshSettingsState.DEFAULT_DSH_HOME)
+    private val home = TextFieldWithBrowseButton(JBTextField().apply {
+        emptyText.text = DshBundle.message("settings.home.empty")
+        toolTipText = DshBundle.message("settings.home.tooltip")
+    }).apply {
         addBrowseFolderListener(project, FileChooserDescriptorFactory.createSingleFolderDescriptor()
             .withTitle(DshBundle.message("settings.home.chooser.title"))
             .withDescription(DshBundle.message("settings.home.chooser.description")))
@@ -94,7 +96,8 @@ internal class DshSettingsForm(
     fun readSettings(saved: DshSettingsState): DshSettingsState = saved.copyState().apply {
         dshExecutablePath = executable.text.trim()
         port = this@DshSettingsForm.port.text.trim()
-        dshHome = home.text.trim().ifEmpty { DshSettingsState.DEFAULT_DSH_HOME }
+        // The old default marker is reserved for migration; an explicit override must survive reload.
+        dshHome = home.text.trim().let { if (it == DshSettingsState.LEGACY_DEFAULT_DSH_HOME) "~/.dsh" else it }
         connectionMode = selectedMode()
         autoStartOnProjectOpen = autoStart.isSelected
     }
