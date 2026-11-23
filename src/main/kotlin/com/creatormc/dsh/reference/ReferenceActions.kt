@@ -55,7 +55,7 @@ abstract class ReferenceAction internal constructor(
             DshReferenceInsertionService.getInstance(project).insert(text) { result ->
                 when (result) {
                     ReferenceInsertionResult.DomUpdated -> showInfo(project, "reference.info.domUpdated")
-                    ReferenceInsertionResult.CopiedToClipboard -> showInfo(project, "reference.info.copied")
+                    ReferenceInsertionResult.CopiedToClipboard -> Unit
                     ReferenceInsertionResult.Unavailable -> showMessage(project, "reference.error.unavailable")
                 }
             }
