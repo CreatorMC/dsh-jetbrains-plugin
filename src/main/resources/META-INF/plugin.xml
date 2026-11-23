@@ -32,10 +32,35 @@
         <applicationService serviceImplementation="com.creatormc.dsh.settings.DshSettingsService"/>
         <projectService serviceImplementation="com.creatormc.dsh.settings.DshProjectProcessService"/>
         <projectService serviceImplementation="com.creatormc.dsh.settings.DshProjectSessionService"/>
+        <projectService serviceImplementation="com.creatormc.dsh.ui.DshReferenceInsertionService"/>
         <projectConfigurable id="com.creatormc.dsh.settings"
                              parentId="tools"
                              key="settings.name"
                              bundle="messages.MyMessageBundle"
                              instance="com.creatormc.dsh.settings.DshSettingsConfigurable"/>
     </extensions>
+    <actions>
+        <action id="com.creatormc.dsh.ReferFile"
+                class="com.creatormc.dsh.reference.ReferFileAction"
+                icon="/icons/dshRefer.svg">
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+        <action id="com.creatormc.dsh.ReferContainingFolder"
+                class="com.creatormc.dsh.reference.ReferContainingFolderAction"
+                icon="/icons/dshRefer.svg">
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+        <action id="com.creatormc.dsh.ReferFolder"
+                class="com.creatormc.dsh.reference.ReferFolderAction"
+                icon="/icons/dshRefer.svg">
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+        </action>
+        <action id="com.creatormc.dsh.ReferCodeSnippet"
+                class="com.creatormc.dsh.reference.ReferCodeSnippetAction"
+                icon="/icons/dshRefer.svg">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+    </actions>
 </idea-plugin>

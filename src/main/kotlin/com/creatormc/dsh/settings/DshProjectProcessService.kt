@@ -9,6 +9,7 @@ import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import com.intellij.util.concurrency.AppExecutorUtil
+import com.intellij.util.io.BaseOutputReader
 import java.net.URI
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledFuture
@@ -76,7 +77,10 @@ internal class DshProjectProcessService(private val project: Project) : Disposab
     }
 
     private fun launch(settings: DshSettingsState, ticket: Long, onEvent: (DshProcessEvent) -> Unit) {
-        val run = Run(ticket, OSProcessHandler(localDshCommandLine(settings, project.basePath)))
+        val handler = object : OSProcessHandler(localDshCommandLine(settings, project.basePath)) {
+            override fun readerOptions(): BaseOutputReader.Options = BaseOutputReader.Options.forMostlySilentProcess()
+        }
+        val run = Run(ticket, handler)
         current = run
         val outputTail = DshProcessOutputTail()
         run.handler.addProcessListener(object : ProcessListener {

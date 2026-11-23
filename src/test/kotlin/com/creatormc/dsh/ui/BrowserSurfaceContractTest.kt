@@ -16,6 +16,8 @@ class BrowserSurfaceContractTest {
     private fun fakeSurface() = object : BrowserSurface {
         override val component = JPanel()
         override fun navigate(uri: URI, onResult: ((BrowserLoadResult) -> Unit)?) = Unit
+        override fun tryInsertDraftText(text: String, onResult: (BrowserTextInsertionResult) -> Unit) =
+            onResult(BrowserTextInsertionResult.NotInserted)
         override fun dispose() = Unit
     }
 
@@ -71,6 +73,24 @@ class BrowserSurfaceContractTest {
     }
 
     @Test
+    fun swingFallbackNeverClaimsInsertionAndCompletesOnEdt() {
+        SwingUtilities.invokeAndWait {
+            val lifetime = Disposer.newDisposable()
+            try {
+                val surface = SwingFallbackBrowserSurfaceFactory.create(lifetime)
+                val results = mutableListOf<BrowserTextInsertionResult>()
+                surface.tryInsertDraftText("@src/main.kt ") {
+                    assertTrue(SwingUtilities.isEventDispatchThread())
+                    results.add(it)
+                }
+                assertEquals(listOf(BrowserTextInsertionResult.NotInserted), results)
+            } finally {
+                Disposer.dispose(lifetime)
+            }
+        }
+    }
+
+    @Test
     fun swingFallbackIsSafeWithoutJcef() {
         SwingUtilities.invokeAndWait {
             val lifetime = Disposer.newDisposable()
@@ -112,6 +132,9 @@ class BrowserSurfaceContractTest {
             override val component = JPanel()
             override fun navigate(uri: URI, onResult: ((BrowserLoadResult) -> Unit)?) {
                 navigatedTo = uri
+            }
+            override fun tryInsertDraftText(text: String, onResult: (BrowserTextInsertionResult) -> Unit) {
+                onResult(BrowserTextInsertionResult.NotInserted)
             }
             override fun dispose() {
                 disposed = true

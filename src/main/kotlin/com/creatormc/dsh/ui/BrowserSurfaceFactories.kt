@@ -10,6 +10,7 @@ import java.awt.BorderLayout
 import java.net.URI
 import javax.swing.JComponent
 import javax.swing.SwingConstants
+import javax.swing.SwingUtilities
 
 /** Runs the native/browser implementation and switches to a stable Swing view if it cannot start. */
 internal class FallbackBrowserSurfaceFactory(
@@ -43,6 +44,11 @@ internal object SwingFallbackBrowserSurfaceFactory : BrowserSurfaceFactory {
 
         override fun navigate(uri: URI, onResult: ((BrowserLoadResult) -> Unit)?) {
             if (load.start(onResult)) load.report(BrowserLoadResult.Unavailable, allowSynchronous = true)
+        }
+
+        override fun tryInsertDraftText(text: String, onResult: (BrowserTextInsertionResult) -> Unit) {
+            if (SwingUtilities.isEventDispatchThread()) onResult(BrowserTextInsertionResult.NotInserted)
+            else SwingUtilities.invokeLater { onResult(BrowserTextInsertionResult.NotInserted) }
         }
 
         override fun dispose() {

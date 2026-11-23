@@ -22,6 +22,7 @@ import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
 import java.awt.event.HierarchyEvent
 import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
 import javax.swing.JComponent
 import javax.swing.SwingConstants
 
@@ -39,6 +40,7 @@ class DshToolWindowFactory internal constructor(
             setDisposer(lifetime)
             isCloseable = false
         }
+        view.register()
         Disposer.register(lifetime, controller.subscribe(view::render))
         view.panel.addHierarchyListener { event ->
             if (event.changeFlags and HierarchyEvent.SHOWING_CHANGED.toLong() != 0L && !lifetime.isDisposed) {
@@ -52,10 +54,22 @@ class DshToolWindowFactory internal constructor(
 
     companion object {
         const val ID = "MyToolWindow" // Keep existing tool window layout and stripe preferences.
+        private val viewRegistry = ConcurrentHashMap<Project, ToolWindowView>()
+
+        internal fun activeBrowserView(project: Project): ToolWindowView.BrowserView? =
+            viewRegistry[project]?.activeBrowserView()
+
+        internal fun registerView(project: Project, view: ToolWindowView) {
+            viewRegistry[project] = view
+        }
+
+        internal fun unregisterView(project: Project, view: ToolWindowView) {
+            viewRegistry.remove(project, view)
+        }
     }
 }
 
-private class ToolWindowView(
+internal class ToolWindowView(
     private val project: Project,
     private val controller: DshSessionController,
     private val browserFactory: BrowserSurfaceFactory,
@@ -63,6 +77,16 @@ private class ToolWindowView(
 ) {
     val panel = JBPanel<JBPanel<*>>(BorderLayout())
     private var browser: BrowserView? = null
+
+    init {
+        Disposer.register(lifetime, Disposable { DshToolWindowFactory.unregisterView(project, this) })
+    }
+
+    fun register() {
+        DshToolWindowFactory.registerView(project, this)
+    }
+
+    fun activeBrowserView(): BrowserView? = browser?.takeIf { it.surface.supportsDraftInsertion }
 
     fun render(status: DshSessionStatus) {
         when (status) {
@@ -106,7 +130,7 @@ private class ToolWindowView(
         val browserLifetime = Disposer.newCheckedDisposable(lifetime, "DeepSeek Harness browser session")
         try {
             val surface = browserFactory.create(browserLifetime)
-            val view = BrowserView(id, browserLifetime, surface.component, remotePending)
+            val view = BrowserView(id, browserLifetime, surface, remotePending)
             browser = view
             setContent(view.panel)
             if (remotePending) {
@@ -156,11 +180,16 @@ private class ToolWindowView(
         panel.repaint()
     }
 
-    private class BrowserView(val id: Long, val lifetime: Disposable, component: JComponent, pending: Boolean) {
+    internal class BrowserView internal constructor(
+        val id: Long,
+        val lifetime: Disposable,
+        val surface: BrowserSurface,
+        pending: Boolean,
+    ) {
         private val progress = if (pending) statusLabel(DshBundle.message("toolwindow.status.connecting"), true) else null
         val panel = JBPanel<JBPanel<*>>(BorderLayout()).apply {
             progress?.let { add(it, BorderLayout.NORTH) }
-            add(component, BorderLayout.CENTER)
+            add(surface.component, BorderLayout.CENTER)
         }
 
         fun removeProgress() {

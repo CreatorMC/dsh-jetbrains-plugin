@@ -5,7 +5,13 @@ import com.intellij.openapi.Disposable
 import com.intellij.openapi.util.Disposer
 import com.intellij.ui.jcef.JBCefApp
 import com.intellij.ui.jcef.JBCefBrowser
+import com.intellij.ui.jcef.JBCefJSQuery
+import com.intellij.util.concurrency.AppExecutorUtil
 import java.net.URI
+import java.util.UUID
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import javax.swing.JComponent
 import javax.swing.SwingUtilities
@@ -26,10 +32,36 @@ internal class JcefBrowserSurface private constructor(
     private val browser: JBCefBrowser,
 ) : BrowserSurface {
     override val component: JComponent = browser.component
+    override val supportsDraftInsertion: Boolean = true
     private val load = BrowserLoadObserver()
     private val pendingUri = AtomicReference<URI?>()
+    private val disposed = AtomicBoolean(false)
+    private val pendingInsertion = AtomicReference<PendingInsertion?>()
+    private val insertionLock = Any()
+    private val jsQuery = JBCefJSQuery.create(browser)
+
+    private data class PendingInsertion(
+        val requestId: String,
+        val callback: (BrowserTextInsertionResult) -> Unit,
+        var timeout: ScheduledFuture<*>? = null,
+    )
+
+    private val jsQueryHandler = java.util.function.Function<String, JBCefJSQuery.Response> { value ->
+        val separator = value.indexOf(':')
+        val pending = pendingInsertion.get()
+        if (separator > 0 && pending?.requestId == value.substring(0, separator)) {
+            val result = when (value.substring(separator + 1)) {
+                INSERTED_RESPONSE -> BrowserTextInsertionResult.DomUpdated
+                NOT_INSERTED_RESPONSE -> BrowserTextInsertionResult.NotInserted
+                else -> null
+            }
+            if (result != null) reportInsertion(pending, result)
+        }
+        JBCefJSQuery.Response("")
+    }
 
     init {
+        jsQuery.addHandler(jsQueryHandler)
         val client = browser.jbCefClient
         val cefBrowser = browser.cefBrowser
         client.addLifeSpanHandler(object : CefLifeSpanHandlerAdapter() {
@@ -94,6 +126,60 @@ internal class JcefBrowserSurface private constructor(
         else SwingUtilities.invokeLater(loadIfCreated)
     }
 
+    override fun tryInsertDraftText(text: String, onResult: (BrowserTextInsertionResult) -> Unit) {
+        if (disposed.get() || !browser.isCefBrowserCreated || !SwingUtilities.isEventDispatchThread()) {
+            if (SwingUtilities.isEventDispatchThread()) onResult(BrowserTextInsertionResult.NotInserted)
+            else SwingUtilities.invokeLater { onResult(BrowserTextInsertionResult.NotInserted) }
+            return
+        }
+        val pending = PendingInsertion(UUID.randomUUID().toString(), onResult)
+        val accepted = synchronized(insertionLock) {
+            if (disposed.get() || pendingInsertion.get() != null) false
+            else {
+                pendingInsertion.set(pending)
+                true
+            }
+        }
+        if (!accepted) {
+            onResult(BrowserTextInsertionResult.NotInserted)
+            return
+        }
+        try {
+            val report = jsQuery.inject(DraftInsertionScript.bridgeRequestExpression(pending.requestId))
+            val script = DraftInsertionScript.create(text, report)
+            val timeout = AppExecutorUtil.getAppScheduledExecutorService().schedule(
+                { reportInsertion(pending, BrowserTextInsertionResult.NotInserted) },
+                INSERTION_TIMEOUT_MS,
+                TimeUnit.MILLISECONDS,
+            )
+            val stillPending = synchronized(insertionLock) {
+                if (pendingInsertion.get() === pending && !disposed.get()) {
+                    pending.timeout = timeout
+                    true
+                } else {
+                    false
+                }
+            }
+            if (!stillPending) timeout.cancel(false)
+            else browser.cefBrowser.executeJavaScript(script, browser.cefBrowser.url, 0)
+        } catch (_: Exception) {
+            reportInsertion(pending, BrowserTextInsertionResult.NotInserted)
+        } catch (_: LinkageError) {
+            reportInsertion(pending, BrowserTextInsertionResult.NotInserted)
+        }
+    }
+
+    private fun reportInsertion(pending: PendingInsertion, result: BrowserTextInsertionResult) {
+        synchronized(insertionLock) {
+            if (!pendingInsertion.compareAndSet(pending, null)) return
+            pending.timeout?.cancel(false)
+            pending.timeout = null
+        }
+        SwingUtilities.invokeLater {
+            pending.callback(if (disposed.get()) BrowserTextInsertionResult.NotInserted else result)
+        }
+    }
+
     private fun loadPendingUri() {
         val uri = pendingUri.getAndSet(null) ?: return
         if (load.isDisposed) return
@@ -108,13 +194,29 @@ internal class JcefBrowserSurface private constructor(
     }
 
     override fun dispose() {
-        if (!load.dispose()) return
+        if (!disposed.compareAndSet(false, true)) return
+        load.dispose()
         pendingUri.set(null)
+        val pending = synchronized(insertionLock) {
+            val current = pendingInsertion.getAndSet(null)
+            current?.timeout?.cancel(false)
+            current?.timeout = null
+            current
+        }
+        if (pending != null) SwingUtilities.invokeLater {
+            pending.callback(BrowserTextInsertionResult.NotInserted)
+        }
+        jsQuery.removeHandler(jsQueryHandler)
+        jsQuery.dispose()
         // This browser owns its default JCEF client and disposes its handlers along with it.
         Disposer.dispose(browser)
     }
 
     companion object {
+        private const val INSERTED_RESPONSE = "dom-updated"
+        private const val NOT_INSERTED_RESPONSE = "not-inserted"
+        private const val INSERTION_TIMEOUT_MS = 2_000L
+
         fun create(parentDisposable: Disposable): BrowserSurface {
             check(JBCefApp.isSupported()) { DshBundle.message("browser.fallback") }
             val browser = JBCefBrowser()
