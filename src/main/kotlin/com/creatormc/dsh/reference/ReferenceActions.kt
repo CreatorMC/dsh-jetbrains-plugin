@@ -134,8 +134,8 @@ internal object ReferenceResolver {
         if (!VfsUtilCore.isAncestor(root, virtualFile, false)) return null
         val selection = editor.selectionModel
         if (kind == ReferenceActionKind.SNIPPET) {
-            if (!selection.hasSelection() || editor.caretModel.caretCount != 1 || selection.blockSelectionStarts.isNotEmpty()) {
-                return null // Block and multi-caret edits cannot be represented by one contiguous line range.
+            if (!selection.hasSelection() || editor.caretModel.caretCount != 1) {
+                return null // Multi-caret selections cannot be represented by one contiguous line range.
             }
             val lines = selectedLineRange(
                 editor.document.textLength, editor.document::getLineNumber,

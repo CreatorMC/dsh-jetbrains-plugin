@@ -26,13 +26,19 @@ internal class DshProjectProcessService(private val project: Project) : Disposab
     private val log = Logger.getInstance(DshProjectProcessService::class.java)
     private val worker = AppExecutorUtil.createBoundedApplicationPoolExecutor("DeepSeek Harness process", 1)
     private val generation = AtomicLong()
+    private val lifecycleLock = Any()
     @Volatile private var disposed = false
 
     // Accessed only on the worker. Retain a stopping process until it actually exits.
     private var current: Run? = null
+    // Published so dispose can request process-tree termination before the worker drains.
+    @Volatile private var activeRun: Run? = null
 
     fun start(settings: DshSettingsState, onEvent: (DshProcessEvent) -> Unit) {
-        val ticket = generation.incrementAndGet()
+        val ticket = synchronized(lifecycleLock) {
+            if (disposed) return
+            generation.incrementAndGet()
+        }
         submit {
             if (!isCurrent(ticket)) return@submit
             try {
@@ -57,7 +63,13 @@ internal class DshProjectProcessService(private val project: Project) : Disposab
     }
 
     fun stop(onStopped: (Boolean) -> Unit) {
-        generation.incrementAndGet()
+        synchronized(lifecycleLock) {
+            if (disposed) {
+                onStopped(true)
+                return
+            }
+            generation.incrementAndGet()
+        }
         submit {
             val stopped = try {
                 current?.let(::terminate) ?: true
@@ -70,10 +82,33 @@ internal class DshProjectProcessService(private val project: Project) : Disposab
     }
 
     override fun dispose() {
-        disposed = true
-        generation.incrementAndGet()
-        submit { current?.let(::terminate) }
-        worker.shutdown()
+        synchronized(lifecycleLock) {
+            if (disposed) return
+            disposed = true
+            generation.incrementAndGet()
+        }
+
+        // Request termination immediately, then let the worker perform bounded waiting and escalation.
+        // The executor is shut down only after this cleanup task has been accepted.
+        activeRun?.let { run ->
+            runCatching { run.termination.request() }
+                .onFailure { log.warn("Failed to request termination of the local DSH process", it) }
+        }
+        try {
+            worker.execute {
+                current?.let { run ->
+                    try {
+                        if (!terminate(run)) log.warn("Local DSH process did not exit during project disposal")
+                    } catch (failure: Exception) {
+                        log.warn("Failed to terminate the local DSH process during project disposal", failure)
+                    }
+                }
+            }
+        } catch (failure: RejectedExecutionException) {
+            log.warn("Could not schedule local DSH process cleanup during project disposal", failure)
+        } finally {
+            worker.shutdown()
+        }
     }
 
     private fun launch(settings: DshSettingsState, ticket: Long, onEvent: (DshProcessEvent) -> Unit) {
@@ -82,6 +117,7 @@ internal class DshProjectProcessService(private val project: Project) : Disposab
         }
         val run = Run(ticket, handler)
         current = run
+        activeRun = run
         val outputTail = DshProcessOutputTail()
         run.handler.addProcessListener(object : ProcessListener {
             override fun onTextAvailable(event: ProcessEvent, outputType: Key<*>) {
@@ -108,6 +144,7 @@ internal class DshProjectProcessService(private val project: Project) : Disposab
                     if (current !== run) return@submit
                     val unexpected = acceptsEvents(run)
                     current = null
+                    if (activeRun === run) activeRun = null
                     run.timeout?.cancel(false)
                     if (unexpected) {
                         val output = outputTail.snapshot()
@@ -133,18 +170,13 @@ internal class DshProjectProcessService(private val project: Project) : Disposab
     }
 
     private fun terminate(run: Run): Boolean {
-        run.stopping = true
         run.timeout?.cancel(false)
-        val handler = run.handler
-        if (!handler.isProcessTerminated) {
-            handler.destroyProcess() // OSProcessHandler terminates the process tree by default.
-            if (!handler.waitFor(TERMINATION_WAIT_MILLIS)) {
-                handler.process.destroyForcibly()
-                if (!handler.waitFor(TERMINATION_WAIT_MILLIS)) return false
-            }
+        val stopped = run.termination.terminate()
+        if (stopped) {
+            if (current === run) current = null
+            if (activeRun === run) activeRun = null
         }
-        if (current === run) current = null
-        return true
+        return stopped
     }
 
     private fun isCurrent(ticket: Long): Boolean = !disposed && generation.get() == ticket
@@ -160,9 +192,20 @@ internal class DshProjectProcessService(private val project: Project) : Disposab
     }
 
     private class Run(val ticket: Long, val handler: OSProcessHandler) {
+        val termination = DshProcessTermination(
+            isTerminated = { handler.isProcessTerminated },
+            destroy = { handler.destroyProcess() }, // OSProcessHandler terminates the process tree by default.
+            waitFor = handler::waitFor,
+            destroyForcibly = {
+                handler.process.toHandle().descendants().forEach { it.destroyForcibly() }
+                handler.process.destroyForcibly()
+            },
+            waitMillis = TERMINATION_WAIT_MILLIS,
+        )
         var timeout: ScheduledFuture<*>? = null
         var ready = false
-        var stopping = false
+        val stopping: Boolean
+            get() = termination.stopping
     }
 
     private companion object {

@@ -193,6 +193,36 @@ class DshSessionControllerTest {
     }
 
     @Test
+    fun disposingRunningLocalSessionRequestsStopOnceAndIgnoresLateCallbacks() {
+        val fixture = Fixture(local(), stopImmediately = false)
+        val session = fixture.session
+        session.startManually(local())
+        val lateResult = fixture.localResult
+
+        session.dispose()
+        session.dispose()
+        assertEquals(listOf("launch", "stop"), fixture.events)
+
+        fixture.localStopped(true)
+        lateResult(DshProcessEvent.Ready(LOCAL_URL))
+        assertEquals(DshSessionStatus.Starting(DshConnectionMode.LOCAL), session.status)
+        assertEquals(listOf("launch", "stop"), fixture.events)
+    }
+
+    @Test
+    fun disposingRemoteSessionCancelsTimeoutWithoutStoppingLocalProcess() {
+        val fixture = Fixture(remote())
+        val session = fixture.session
+        session.startManually(remote(), parse(REMOTE_URL))
+        session.dispose()
+
+        assertTrue(fixture.timeoutCancelled)
+        assertEquals(listOf<String>(), fixture.events)
+        session.remoteLoaded(1)
+        assertEquals(DshSessionStatus.OpeningRemote(1, REMOTE_URL), session.status)
+    }
+
+    @Test
     fun buttonStateTracksBusyCompletionAndMutualExclusion() {
         val local = DshConnectionMode.LOCAL
         val remote = DshConnectionMode.REMOTE
