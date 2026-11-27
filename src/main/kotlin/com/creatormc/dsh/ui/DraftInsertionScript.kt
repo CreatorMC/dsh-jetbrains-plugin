@@ -1,6 +1,6 @@
 package com.creatormc.dsh.ui
 
-/** Builds a minimal script for attempting a plain-text append through the composer DOM. */
+/** Builds a plain-text paste event for the active composer without accessing the system clipboard. */
 internal object DraftInsertionScript {
     fun bridgeRequestExpression(requestId: String): String = "${jsStringLiteral(requestId)} + ':' + outcome"
 
@@ -18,34 +18,21 @@ internal object DraftInsertionScript {
             if (editors.length !== 1) { finish('not-inserted'); return; }
             const editor = editors[0];
             const text = ${jsStringLiteral(referenceText)};
-            if (!text || /[\\r\\n\\u0000]/.test(text)) { finish('not-inserted'); return; }
+            if (!text || /[\r\n\u0000]/.test(text)) { finish('not-inserted'); return; }
 
-            // Appending is deliberate: context-menu focus may have displaced the user's old caret.
             editor.focus({ preventScroll: true });
-            const selection = window.getSelection();
-            if (!selection) { finish('not-inserted'); return; }
-            const range = document.createRange();
-            range.selectNodeContents(editor);
-            range.collapse(false);
-            selection.removeAllRanges();
-            selection.addRange(range);
+            if (document.activeElement !== editor) { finish('not-inserted'); return; }
+            const before = editor.textContent;
+            const data = new DataTransfer();
+            data.setData('text/plain', text);
+            const paste = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
+            editor.dispatchEvent(paste);
+            if (!paste.defaultPrevented) { finish('not-inserted'); return; }
 
-            const before = editor.textContent || '';
-            const separator = before.length && !/\s$/.test(before) ? ' ' : '';
-            const insertion = separator + text;
-            const accepted = document.execCommand('insertText', false, insertion);
-            const expected = before + insertion;
-            if (!accepted || editor.textContent !== expected) { finish('not-inserted'); return; }
-
-            // Let Lexical process the beforeinput/input events and reconcile its DOM before reporting.
+            // DSH consumes the event and edits its own selection. Cancellation alone isn't proof of an edit.
             requestAnimationFrame(function () {
-              requestAnimationFrame(function () {
-                const current = document.querySelectorAll(
-                  '[data-composer-input][contenteditable="true"][role="textbox"]'
-                );
-                finish(editor.isConnected && current.length === 1 && editor.textContent === expected
-                  ? 'dom-updated' : 'not-inserted');
-              });
+              const after = editor.textContent;
+              finish(editor.isConnected && after !== before && after.includes(text) ? 'dom-updated' : 'not-inserted');
             });
           } catch (_) {
             finish('not-inserted');
