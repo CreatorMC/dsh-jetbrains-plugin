@@ -1,5 +1,6 @@
 package com.creatormc.dsh.ui
 
+import com.creatormc.dsh.settings.DshSettingsService
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.Project
@@ -7,16 +8,20 @@ import com.intellij.openapi.wm.ToolWindowManager
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.swing.SwingUtilities
 
-/** Inserts a path-only reference into the active draft, using the system clipboard only as a fallback. */
+/** Wires draft insertion and its optional clipboard post-action to the IDE. */
 internal class DshReferenceInsertionService(private val project: Project) : Disposable {
     private val disposed = AtomicBoolean(false)
+    private val clipboard = ReferenceClipboardCopy(
+        isEnabled = { DshSettingsService.getInstance().settings().copyReferenceToClipboard },
+        writeText = CopyPasteManager::copyTextToClipboard,
+    )
 
     fun insert(referenceText: String) {
         if (!SwingUtilities.isEventDispatchThread()) {
             SwingUtilities.invokeLater { insert(referenceText) }
             return
         }
-        insertReferenceOrCopy(referenceText, ::isDisposed, ::withBrowserSurface, CopyPasteManager::copyTextToClipboard)
+        insertReference(referenceText, ::isDisposed, ::withBrowserSurface, clipboard::copyIfEnabled)
     }
 
     private fun withBrowserSurface(useSurface: (BrowserSurface?) -> Unit) {
@@ -43,33 +48,21 @@ internal class DshReferenceInsertionService(private val project: Project) : Disp
     }
 }
 
-internal fun insertReferenceOrCopy(
+internal fun insertReference(
     text: String,
     isDisposed: () -> Boolean,
     withSurface: ((BrowserSurface?) -> Unit) -> Unit,
-    copyToClipboard: (String) -> Unit,
+    afterInsertionAttempt: (String) -> Unit,
 ) {
     if (isDisposed() || !isSafeReferenceText(text)) return
 
-    fun copyFallback() {
-        if (isDisposed()) return
-        try {
-            copyToClipboard(text)
-        } catch (_: Exception) {
-            // The system clipboard may be busy or unavailable.
-        } catch (_: LinkageError) {
-            // Clipboard support may be absent from the IDE runtime.
-        }
-    }
-
     withSurface { surface ->
         if (isDisposed()) return@withSurface
-        if (surface == null) {
-            copyFallback()
-        } else {
-            surface.tryInsertDraftText(text) { result ->
-                if (result == BrowserTextInsertionResult.NotInserted) copyFallback()
-            }
+        try {
+            surface?.tryInsertDraftText(text) {}
+        } finally {
+            // Follow the insertion attempt, not the asynchronous browser result.
+            if (!isDisposed()) afterInsertionAttempt(text)
         }
     }
 }

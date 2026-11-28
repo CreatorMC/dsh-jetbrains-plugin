@@ -45,6 +45,7 @@ internal class DshSettingsForm(
     private val privateAddressHint = JBLabel(DshBundle.message("settings.remote.saved.private"))
         .setAllowAutoWrapping(true)
     private val autoStart = JBCheckBox(DshBundle.message("settings.auto.start"))
+    private val copyReference = JBCheckBox(DshBundle.message("settings.reference.clipboard"))
     private val localAction = JButton().apply { addActionListener { onAction(DshConnectionMode.LOCAL) } }
     private val remoteAction = JButton().apply { addActionListener { onAction(DshConnectionMode.REMOTE) } }
     private val localError = errorLabel()
@@ -72,6 +73,7 @@ internal class DshSettingsForm(
         }
         group(DshBundle.message("settings.section.general")) {
             row { cell(autoStart) }
+            row { cell(copyReference) }
         }
     }
 
@@ -88,6 +90,7 @@ internal class DshSettingsForm(
         remoteAddress.text = savedRemoteText
         privateAddressHint.isVisible = settings.remoteAddressHasPrivateSuffix
         autoStart.isSelected = settings.autoStartOnProjectOpen
+        copyReference.isSelected = settings.copyReferenceToClipboard
         local.isSelected = settings.connectionMode == DshConnectionMode.LOCAL
         remote.isSelected = settings.connectionMode == DshConnectionMode.REMOTE
         render(status)
@@ -100,6 +103,7 @@ internal class DshSettingsForm(
         dshHome = home.text.trim().let { if (it == DshSettingsState.LEGACY_DEFAULT_DSH_HOME) "~/.dsh" else it }
         connectionMode = selectedMode()
         autoStartOnProjectOpen = autoStart.isSelected
+        copyReferenceToClipboard = copyReference.isSelected
     }
 
     /** Null means leave the saved address and its credential alone, even when other settings change. */

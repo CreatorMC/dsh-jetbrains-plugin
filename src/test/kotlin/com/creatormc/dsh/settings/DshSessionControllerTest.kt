@@ -154,12 +154,14 @@ class DshSessionControllerTest {
     }
 
     @Test
-    fun applyingOnlyUnselectedFieldsDoesNotDisturbRunningSession() {
+    fun applyingUnselectedFieldsOrClipboardPreferenceDoesNotDisturbRunningSession() {
         val fixture = Fixture(local())
         val session = fixture.session
         session.windowVisibilityChanged(true)
         fixture.localResult(DshProcessEvent.Ready(LOCAL_URL))
-        session.settingsChanged(local().apply { remoteAddress = REMOTE_URL.toString() }, parse(REMOTE_URL))
+        val saved = local().apply { remoteAddress = REMOTE_URL.toString() }
+        session.settingsChanged(saved, parse(REMOTE_URL))
+        session.settingsChanged(saved.copy(copyReferenceToClipboard = true), null)
         assertEquals(DshSessionStatus.Ready(1, DshConnectionMode.LOCAL, LOCAL_URL), session.status)
         assertEquals(listOf("launch"), fixture.events)
     }
