@@ -2,7 +2,6 @@ package com.creatormc.dsh.reference
 
 import com.creatormc.dsh.settings.DshBundle
 import com.creatormc.dsh.ui.DshReferenceInsertionService
-import com.creatormc.dsh.ui.ReferenceInsertionResult
 import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
@@ -12,11 +11,9 @@ import com.intellij.openapi.actionSystem.PlatformCoreDataKeys
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.IconLoader
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.openapi.wm.ToolWindowManager
 
 internal enum class ReferenceActionKind { FILE, CONTAINING_FOLDER, FOLDER, SNIPPET }
 
@@ -37,39 +34,10 @@ abstract class ReferenceAction internal constructor(
 
     override fun actionPerformed(event: AnActionEvent) {
         val project = event.project ?: return
+        if (project.isDisposed) return
         val reference = ReferenceResolver.resolve(event, project, kind) ?: return
-        val text = DshReferenceFormatter.format(reference) ?: run {
-            showMessage(project, "reference.error.path")
-            return
-        }
-        val toolWindow = ToolWindowManager.getInstance(project).getToolWindow("MyToolWindow")
-        if (toolWindow == null || !toolWindow.isAvailable || project.isDisposed) {
-            showMessage(project, "reference.error.unavailable")
-            return
-        }
-        toolWindow.show {
-            if (project.isDisposed || !toolWindow.isAvailable) {
-                showMessage(project, "reference.error.unavailable")
-                return@show
-            }
-            DshReferenceInsertionService.getInstance(project).insert(text) { result ->
-                when (result) {
-                    ReferenceInsertionResult.DomUpdated -> showInfo(project, "reference.info.domUpdated")
-                    ReferenceInsertionResult.CopiedToClipboard -> Unit
-                    ReferenceInsertionResult.Unavailable -> showMessage(project, "reference.error.unavailable")
-                }
-            }
-        }
-    }
-
-    private fun showMessage(project: Project, key: String) {
-        if (project.isDisposed) return
-        Messages.showWarningDialog(project, DshBundle.message(key), DshBundle.message("reference.title"))
-    }
-
-    private fun showInfo(project: Project, key: String) {
-        if (project.isDisposed) return
-        Messages.showInfoMessage(project, DshBundle.message(key), DshBundle.message("reference.title"))
+        val text = DshReferenceFormatter.format(reference) ?: return
+        DshReferenceInsertionService.getInstance(project).insert(text)
     }
 }
 
