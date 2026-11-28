@@ -24,12 +24,20 @@ abstract class ReferenceAction internal constructor(
 ) : AnAction(
     DshBundle.message(key), null, IconLoader.getIcon("/icons/dshRefer.svg", ReferenceAction::class.java),
 ), DumbAware {
-    override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
+    // Project View's file keys are derived by background data rules.
+    override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
 
     override fun update(event: AnActionEvent) {
         val project = event.project
-        val reference = project?.let { ReferenceResolver.resolve(event, it, kind) }
-        event.presentation.isEnabledAndVisible = reference != null
+        event.presentation.isEnabledAndVisible = when {
+            project == null -> false
+            // Only the editor branch reads live caret/selection state on the UI thread.
+            event.place == ActionPlaces.EDITOR_POPUP ->
+                event.updateSession.compute(this, "resolveEditorReference", ActionUpdateThread.EDT) {
+                    ReferenceResolver.resolve(event, project, kind) != null
+                }
+            else -> ReferenceResolver.resolve(event, project, kind) != null
+        }
     }
 
     override fun actionPerformed(event: AnActionEvent) {
@@ -56,27 +64,21 @@ internal object ReferenceResolver {
 
     private fun resolveProjectView(event: AnActionEvent, project: Project, kind: ReferenceActionKind): DshReference? {
         if (kind == ReferenceActionKind.SNIPPET) return null
-        val context = event.dataContext
-        val selectedItems = PlatformCoreDataKeys.SELECTED_ITEMS.getData(context)
-        if (selectedItems != null) {
-            if (selectedItems.size != 1) return null
-            if (selectedItems[0] !is VirtualFile) return null
-            val itemFile = selectedItems[0] as VirtualFile
-            val explicitArray = CommonDataKeys.VIRTUAL_FILE_ARRAY.getData(context)
-            if (explicitArray != null && (explicitArray.size != 1 || explicitArray[0] != itemFile)) return null
-            val explicitFile = CommonDataKeys.VIRTUAL_FILE.getData(context)
-            if (explicitFile != null && explicitFile != itemFile) return null
-            return resolveProjectFile(project, itemFile, kind)
-        }
-        val arrayKeyPresent = context.getData(CommonDataKeys.VIRTUAL_FILE_ARRAY.name) != null
-        val virtualFiles = CommonDataKeys.VIRTUAL_FILE_ARRAY.getData(context)
-        val file = (if (arrayKeyPresent) virtualFiles?.singleOrNull() else CommonDataKeys.VIRTUAL_FILE.getData(context))
-            ?: return null
+        // Count raw tree nodes before the platform filters non-file items out of the file array.
+        val items = event.getData(PlatformCoreDataKeys.SELECTED_ITEMS)
+        if (items != null && items.size != 1) return null
+        val itemFile = items?.singleOrNull() as? VirtualFile
+
+        val files = event.getData(CommonDataKeys.VIRTUAL_FILE_ARRAY)
+        if (files != null && files.size != 1) return null
+        val singleFile = event.getData(CommonDataKeys.VIRTUAL_FILE)
+        val file = files?.single() ?: singleFile ?: itemFile ?: return null
+        if (singleFile != null && singleFile != file) return null
+        if (itemFile != null && itemFile != file) return null
         return resolveProjectFile(project, file, kind)
     }
 
     private fun resolveProjectFile(project: Project, file: VirtualFile, kind: ReferenceActionKind): DshReference? {
-        if (file == null) return null
         if (!file.isValid || !file.isInLocalFileSystem) return null
         val root = project.baseDir ?: return null
         if (!VfsUtilCore.isAncestor(root, file, false)) return null
