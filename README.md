@@ -14,6 +14,15 @@ If the variable is unset or blank, DSH uses `~/.dsh` on Windows, macOS, and Linu
 selecting a directory takes precedence over the variable. Existing saved paths stay configured;
 clear the field and apply the settings to switch back to the inherited value.
 
+## Tool window shortcuts
+
+In the **DeepSeek Harness** tool window, open **⋮** and choose **Open in Browser** to open the current
+local or remote Harness entry in your system browser, or **Open Plugin Settings** to configure it.
+The browser action is disabled until the current session has an address.
+
+Under **⋮ → Title Bar Buttons**, check either action to show its icon to the left of **⋮**. Uncheck
+it to hide the icon. Both commands remain in the menu, and your choices are remembered across projects.
+
 ## Plugin template structure
 
 A generated project contains the following content structure:

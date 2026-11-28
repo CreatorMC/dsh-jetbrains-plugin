@@ -5,9 +5,8 @@ import com.creatormc.dsh.settings.DshConnectionMode
 import com.creatormc.dsh.settings.DshProjectSessionService
 import com.creatormc.dsh.settings.DshSessionController
 import com.creatormc.dsh.settings.DshSessionStatus
-import com.creatormc.dsh.settings.DshSettingsConfigurable
+import com.intellij.ide.ActivityTracker
 import com.intellij.openapi.Disposable
-import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.CheckedDisposable
@@ -40,8 +39,14 @@ class DshToolWindowFactory internal constructor(
             setDisposer(lifetime)
             isCloseable = false
         }
+        val actions = DshToolWindowActions()
+        toolWindow.setAdditionalGearActions(actions.gearActions)
+        toolWindow.setTitleActions(actions.titleActions)
         view.register()
-        Disposer.register(lifetime, controller.subscribe(view::render))
+        Disposer.register(lifetime, controller.subscribe { status ->
+            view.render(status)
+            ActivityTracker.getInstance().inc() // The browser action may now have (or have lost) its URI.
+        })
         view.panel.addHierarchyListener { event ->
             if (event.changeFlags and HierarchyEvent.SHOWING_CHANGED.toLong() != 0L && !lifetime.isDisposed) {
                 controller.windowVisibilityChanged(view.panel.isShowing)
@@ -99,9 +104,7 @@ internal class ToolWindowView(
             )
             is DshSessionStatus.NeedsConfiguration -> {
                 discardBrowser()
-                setContent(MissingSettingsPanel.create(status.mode) {
-                    ShowSettingsUtil.getInstance().showSettingsDialog(project, DshSettingsConfigurable::class.java)
-                })
+                setContent(MissingSettingsPanel.create(status.mode) { openDshSettings(project) })
             }
             is DshSessionStatus.Failed -> showStatus(status.message)
             DshSessionStatus.StoppingLocal -> showStatus(DshBundle.message("toolwindow.status.stopping"), busy = true)
