@@ -28,7 +28,7 @@
         <toolWindow id="MyToolWindow"
                     anchor="right"
                     factoryClass="com.creatormc.dsh.ui.DshToolWindowFactory"
-                    icon="AllIcons.Toolwindows.ToolWindowPalette"/>
+                    icon="/icons/dshRefer.svg"/>
         <applicationService serviceImplementation="com.creatormc.dsh.settings.DshSettingsService"/>
         <projectService serviceImplementation="com.creatormc.dsh.settings.DshProjectProcessService"/>
         <projectService serviceImplementation="com.creatormc.dsh.settings.DshProjectSessionService"/>
