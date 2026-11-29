@@ -15,26 +15,16 @@ class DshReferenceInsertionTest {
     private var disposed = false
 
     @Test
-    fun enabledCopiesAfterDispatchWithoutWaitingForOrRepeatingOnBrowserReply() {
+    fun enabledCopiesOnceAfterDispatch() {
         copyEnabled = true
-        for (result in BrowserTextInsertionResult.entries) {
-            events.clear()
-            insert()
-            val expected = listOf("insert:$reference", "copy:$reference")
-            assertEquals(expected, events)
-            surface.reply(result)
-            assertEquals(expected, events)
-        }
+        insert()
+        assertEquals(listOf("insert:$reference", "copy:$reference"), events)
     }
 
     @Test
-    fun disabledStillInsertsAndNeitherResultCopies() {
-        for (result in BrowserTextInsertionResult.entries) {
-            events.clear()
-            insert()
-            surface.reply(result)
-            assertEquals(listOf("insert:$reference"), events)
-        }
+    fun disabledStillInsertsWithoutCopying() {
+        insert()
+        assertEquals(listOf("insert:$reference"), events)
     }
 
     @Test
@@ -62,7 +52,6 @@ class DshReferenceInsertionTest {
             events.clear()
             val unavailable = ReferenceClipboardCopy({ true }) { events += "copy:$it"; throw failure }
             insertReference(reference, { false }, { it(surface) }, unavailable::copyIfEnabled)
-            surface.reply(BrowserTextInsertionResult.NotInserted)
             assertEquals(listOf("insert:$reference", "copy:$reference"), events)
         }
     }
@@ -101,16 +90,10 @@ class DshReferenceInsertionTest {
     }
 
     private class FakeSurface(private val onInsert: (String) -> Unit) : BrowserSurface {
-        lateinit var reply: (BrowserTextInsertionResult) -> Unit
-            private set
-
         override val component = JPanel()
         override val supportsDraftInsertion = true
         override fun navigate(uri: URI, onResult: ((BrowserLoadResult) -> Unit)?) = Unit
-        override fun tryInsertDraftText(text: String, onResult: (BrowserTextInsertionResult) -> Unit) {
-            onInsert(text)
-            reply = onResult
-        }
+        override fun tryInsertDraftText(text: String) = onInsert(text)
         override fun dispose() = Unit
     }
 }

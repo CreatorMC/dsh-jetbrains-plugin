@@ -2,41 +2,31 @@ package com.creatormc.dsh.ui
 
 /** Builds a plain-text paste event for the active composer without accessing the system clipboard. */
 internal object DraftInsertionScript {
-    fun bridgeRequestExpression(requestId: String): String = "${jsStringLiteral(requestId)} + ':' + outcome"
-
-    fun create(referenceText: String, reportExpression: String): String = """
+    fun create(referenceText: String): String = """
         (function () {
-          const finish = function (outcome) {
-            try { $reportExpression; } catch (_) {}
-          };
+          let editor;
+          let paste;
           try {
             const editors = Array.from(document.querySelectorAll(
               '[data-composer-input][contenteditable="true"][role="textbox"]'
             )).filter(function (element) {
               return element.isConnected && element.getAttribute('aria-disabled') !== 'true' && !element.closest('[inert]');
             });
-            if (editors.length !== 1) { finish('not-inserted'); return; }
-            const editor = editors[0];
+            if (editors.length !== 1) { console.log('not-inserted'); return; }
+            editor = editors[0];
             const text = ${jsStringLiteral(referenceText)};
-            if (!text || /[\r\n\u0000]/.test(text)) { finish('not-inserted'); return; }
+            if (!text || /[\r\n\u0000]/.test(text)) { console.log('not-inserted'); return; }
 
             editor.focus({ preventScroll: true });
-            if (document.activeElement !== editor) { finish('not-inserted'); return; }
-            const before = editor.textContent;
+            if (document.activeElement !== editor) { console.log('not-inserted'); return; }
             const data = new DataTransfer();
             data.setData('text/plain', text);
-            const paste = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
-            editor.dispatchEvent(paste);
-            if (!paste.defaultPrevented) { finish('not-inserted'); return; }
-
-            // DSH consumes the event and edits its own selection. Cancellation alone isn't proof of an edit.
-            requestAnimationFrame(function () {
-              const after = editor.textContent;
-              finish(editor.isConnected && after !== before && after.includes(text) ? 'dom-updated' : 'not-inserted');
-            });
+            paste = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
           } catch (_) {
-            finish('not-inserted');
+            console.log('not-inserted');
+            return;
           }
+          try { editor.dispatchEvent(paste); } catch (_) {}
         })();
     """.trimIndent()
 

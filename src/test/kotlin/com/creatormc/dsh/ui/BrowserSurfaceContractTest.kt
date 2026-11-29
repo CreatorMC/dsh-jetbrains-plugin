@@ -9,6 +9,7 @@ import javax.swing.JPanel
 import javax.swing.SwingConstants
 import javax.swing.SwingUtilities
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -16,8 +17,6 @@ class BrowserSurfaceContractTest {
     private fun fakeSurface() = object : BrowserSurface {
         override val component = JPanel()
         override fun navigate(uri: URI, onResult: ((BrowserLoadResult) -> Unit)?) = Unit
-        override fun tryInsertDraftText(text: String, onResult: (BrowserTextInsertionResult) -> Unit) =
-            onResult(BrowserTextInsertionResult.NotInserted)
         override fun dispose() = Unit
     }
 
@@ -73,17 +72,13 @@ class BrowserSurfaceContractTest {
     }
 
     @Test
-    fun swingFallbackNeverClaimsInsertionAndCompletesOnEdt() {
+    fun swingFallbackDoesNotSupportDraftInsertion() {
         SwingUtilities.invokeAndWait {
             val lifetime = Disposer.newDisposable()
             try {
                 val surface = SwingFallbackBrowserSurfaceFactory.create(lifetime)
-                val results = mutableListOf<BrowserTextInsertionResult>()
-                surface.tryInsertDraftText("@src/main.kt ") {
-                    assertTrue(SwingUtilities.isEventDispatchThread())
-                    results.add(it)
-                }
-                assertEquals(listOf(BrowserTextInsertionResult.NotInserted), results)
+                assertFalse(surface.supportsDraftInsertion)
+                surface.tryInsertDraftText("@src/main.kt ")
             } finally {
                 Disposer.dispose(lifetime)
             }
@@ -132,9 +127,6 @@ class BrowserSurfaceContractTest {
             override val component = JPanel()
             override fun navigate(uri: URI, onResult: ((BrowserLoadResult) -> Unit)?) {
                 navigatedTo = uri
-            }
-            override fun tryInsertDraftText(text: String, onResult: (BrowserTextInsertionResult) -> Unit) {
-                onResult(BrowserTextInsertionResult.NotInserted)
             }
             override fun dispose() {
                 disposed = true

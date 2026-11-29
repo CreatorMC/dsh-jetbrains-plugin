@@ -59,9 +59,9 @@ internal fun insertReference(
     withSurface { surface ->
         if (isDisposed()) return@withSurface
         try {
-            surface?.tryInsertDraftText(text) {}
+            surface?.tryInsertDraftText(text)
         } finally {
-            // Follow the insertion attempt, not the asynchronous browser result.
+            // Copy is optional even when no browser surface was available.
             if (!isDisposed()) afterInsertionAttempt(text)
         }
     }

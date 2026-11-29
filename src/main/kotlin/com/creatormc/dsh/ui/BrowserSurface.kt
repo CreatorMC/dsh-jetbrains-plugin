@@ -4,8 +4,6 @@ import com.intellij.openapi.Disposable
 import java.net.URI
 import javax.swing.JComponent
 
-internal enum class BrowserTextInsertionResult { DomUpdated, NotInserted }
-
 internal sealed interface BrowserLoadResult {
     data object Loaded : BrowserLoadResult
     data object Unavailable : BrowserLoadResult
@@ -21,6 +19,6 @@ internal interface BrowserSurface : Disposable {
     /** Starts the surface's single initial navigation. Results arrive at most once, on the EDT, unless disposed. */
     fun navigate(uri: URI, onResult: ((BrowserLoadResult) -> Unit)? = null)
 
-    /** Tries a DOM-mediated edit; DomUpdated means only that the composer DOM retained the text. */
-    fun tryInsertDraftText(text: String, onResult: (BrowserTextInsertionResult) -> Unit)
+    /** Dispatches a best-effort paste without waiting for or reporting an insertion result. */
+    fun tryInsertDraftText(text: String) = Unit
 }
