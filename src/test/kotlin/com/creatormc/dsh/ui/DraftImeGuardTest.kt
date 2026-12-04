@@ -1,6 +1,5 @@
 package com.creatormc.dsh.ui
 
-import com.intellij.openapi.util.SystemInfoRt
 import com.intellij.testFramework.LightPlatformTestCase
 import com.intellij.ui.jcef.JBCefOSRHandlerFactory
 import org.cef.browser.CefBrowser
@@ -22,8 +21,6 @@ import javax.swing.SwingUtilities
 /** Real OSR selection callbacks and AWT adapter; only the native-bound receiver is fake.
  * These tests check the Java arguments, not what Chromium does with the live selection. */
 class DraftImeGuardTest : LightPlatformTestCase() {
-    override fun shouldRunTest() = SystemInfoRt.isWindows && super.shouldRunTest()
-
     fun testOnlyDocumentRangeChangesAcrossPreeditUpdates() {
         val control = Osr()
         val osr = Osr()
@@ -156,6 +153,14 @@ class DraftImeGuardTest : LightPlatformTestCase() {
         } }
     }
 
+    fun testWindowedBrowserKeepsItsOriginalInputListener() {
+        // Even an otherwise eligible AWT component must not take over a native window's input.
+        val osr = Osr()
+        val windowed = Receiver(osr.component, null, windowless = false)
+        assertNull(DraftImeGuard.attach(windowed.browser))
+        assertSame(osr.platform, osr.component.inputMethodListeners.single())
+    }
+
     fun testShapeMismatchAndOffEdtAttachLeaveExistingInputAlone() {
         val other = JPanel()
         val counter = Counter()
@@ -228,14 +233,14 @@ class DraftImeGuardTest : LightPlatformTestCase() {
     private data class Commit(val text: String, val replacement: Pair<Int, Int>, val cursor: Int) : Call
     private object Cancel : Call
 
-    private class Receiver(component: JComponent, handler: CefRenderHandler?) {
+    private class Receiver(component: JComponent, handler: CefRenderHandler?, windowless: Boolean = true) {
         val calls = mutableListOf<Call>()
         var failWith: RuntimeException? = null
         val browser = Proxy.newProxyInstance(CefBrowser::class.java.classLoader, arrayOf(CefBrowser::class.java)) { proxy, method, args ->
             when (method.name) {
                 "getUIComponent" -> component
                 "getRenderHandler" -> handler
-                "isWindowless" -> true
+                "isWindowless" -> windowless
                 "isClosed", "isClosing" -> false
                 "getIdentifier", "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === args?.get(0)

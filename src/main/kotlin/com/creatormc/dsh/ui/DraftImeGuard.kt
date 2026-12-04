@@ -12,7 +12,7 @@ import org.cef.input.CefCompositionUnderline
 import org.cef.misc.CefRange
 
 /**
- * On Windows OSR a host edit can leave JBCefInputMethodAdapter's last reported selection behind
+ * In an OSR browser a host edit can leave JBCefInputMethodAdapter's last reported selection behind
  * the renderer. Until the next commit, let Chromium choose the live selection (or update its
  * ongoing composition) instead of submitting an absolute range from before the edit. This also
  * honors a real selection made *after* insertion, even if it has the same offsets as the old one.
@@ -22,7 +22,6 @@ internal class DraftImeGuard private constructor(
     private val component: Component,
     private val platform: InputMethodListener,
     private val browser: CefBrowser,
-    private val observeSend: ((CefRange, CefRange) -> Unit)?,
 ) : InputMethodListener, AutoCloseable {
     // New dispatches have distinct tokens, not selection offsets. A commit cannot disarm a
     // newer dispatch (even a reentrant one). CEF may report a new document off the EDT.
@@ -71,7 +70,6 @@ internal class DraftImeGuard private constructor(
         // replacement range differs. No JS query/round trip, private state write or selected text.
         val replacement = CefRange(-1, -1)
         val caret = CefRange(size, size)
-        observeSend?.invoke(replacement, caret)
         browser.ImeSetComposition(text, listOf(underline), replacement, caret)
         if (!dispatch.hasPreedit) active.compareAndSet(dispatch, Dispatch(hasPreedit = true))
         event.consume()
@@ -93,8 +91,7 @@ internal class DraftImeGuard private constructor(
         private val TRANSPARENT = Color(0, true)
 
         @JvmStatic
-        @JvmOverloads
-        fun attach(browser: CefBrowser, observeSend: ((CefRange, CefRange) -> Unit)? = null): DraftImeGuard? {
+        fun attach(browser: CefBrowser): DraftImeGuard? {
             if (!SwingUtilities.isEventDispatchThread() || !browser.isWindowless) return null
             val component = browser.uiComponent ?: return null
             val platform = component.inputMethodRequests as? InputMethodListener ?: return null
@@ -102,7 +99,7 @@ internal class DraftImeGuard private constructor(
             // Never add a second input handler or replace a custom component's listener chain.
             if (platform.javaClass.name != "com.intellij.ui.jcef.JBCefInputMethodAdapter" ||
                 component.inputMethodListeners.singleOrNull() !== platform) return null
-            val guard = DraftImeGuard(component, platform, browser, observeSend)
+            val guard = DraftImeGuard(component, platform, browser)
             component.removeInputMethodListener(platform)
             try {
                 component.addInputMethodListener(guard)
