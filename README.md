@@ -23,6 +23,29 @@ The browser action is disabled until the current session has an address.
 Under **⋮ → Title Bar Buttons**, check either action to show its icon to the left of **⋮**. Uncheck
 it to hide the icon. Both commands remain in the menu, and your choices are remembered across projects.
 
+## Windows 上从 IDE 插入引用后输入中文
+
+在目标 IDEA 2025.3.6.2 的离屏浏览器内，插入文件或目录引用后可直接输入中文，不必先移动光标。主动重新选择一段文字时，组字仍替换选中的部分。修复不依赖诊断开关；其他平台和未匹配的 IDE/JCEF 版本继续使用平台原有输入路径。见[适用范围及验收](docs/diagnostics/jcef-ime-fix.md)。
+
+## 临时 BUG 排查：中文组字覆盖引用（DSH-IME）
+
+仅供定位首个中文覆盖 IDE 引用的问题，**默认不开启**，不是修复。无需断点或打开 DevTools。
+
+1. 开发沙箱：在 `Run IDE with Plugin` 运行配置的环境变量里加 `DSH_TRACE_DRAFT_IME=1`，点 **Run** 重新启动沙箱。也可在 PowerShell 中运行：
+   ```powershell
+   $env:DSH_TRACE_DRAFT_IME = '1'
+   .\gradlew.bat runIde
+   ```
+   若安装诊断 ZIP 到已有 IDE，在**该 IDE** 的 **Help → Edit Custom VM Options** 另起一行添加 `-Ddsh.trace.draftIme=true` 并重启。不要开启 JCEF 全量 verbose 日志。
+2. 在一次性空草稿里从 IDE 插入同一条短引用，15 秒内按原方式输入第一个中文，中途不要切到日志。确认这轮是否覆盖后，在**发生问题的 IDE** 中用 **Help → Show Log in Explorer** 找 `idea.log`，筛选 `[DSH-IME]`。
+3. 只分享同一 `id` 的 `ARM`、紧邻 `IME` 的 `SEL`（可能没有）、`IME`、`END` 和“覆盖/正常”。`ARM.units` 含尾随空格，`cacheAtDispatch` 是投递前的缓存快照；`SEL.reported` 是 CEF 回调范围；`IME.replace` 是此次 `ImeSetComposition` 真正收到的第三个参数，`compositionSelection` 只是组字串内的光标。`t` 来自同一 JVM 的单调时钟。仅保留首个调用前最近 12 条回调；不记录正文、路径、拼音或候选词。
+
+记录在首个组字调用后一次输出；15 秒无组字、再次插入、主文档导航或销毁浏览器也会结束本轮。`UNAVAILABLE`/没有 `IME` 不等于 `[-1,-1]`。空稿插入长度 `N` 后，`replace=[0,N]` 表示 Java 显式传入整段；`[-1,-1]` 仅表示本次未显式指定整段。两者均不能单独判定选区最初是谁设的。
+
+移除环境变量或 VM 选项并重启即可关闭。源码中搜索 `BUG 排查` / `DSH-IME` 可找到探针及接入点；诊断仅适用能核对 OSR 适配器与委托实例的 IDE，无法匹配时不改变输入途径。
+
+[选区同步对照与复现步骤](docs/diagnostics/jcef-ime-selection.md)：区分旧范围造成的误删与用户重新选中引用后的正常替换。
+
 ## Plugin template structure
 
 A generated project contains the following content structure:

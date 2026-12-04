@@ -19,6 +19,6 @@ internal interface BrowserSurface : Disposable {
     /** Starts the surface's single initial navigation. Results arrive at most once, on the EDT, unless disposed. */
     fun navigate(uri: URI, onResult: ((BrowserLoadResult) -> Unit)? = null)
 
-    /** Dispatches a best-effort paste without waiting for or reporting an insertion result. */
+    /** Attempts to insert plain text into the draft without reporting an insertion result. */
     fun tryInsertDraftText(text: String) = Unit
 }

@@ -5,33 +5,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DraftInsertionScriptTest {
-    @Test
-    fun dispatchesPlainTextPasteToTheUniqueActiveHarnessComposer() {
-        val script = DraftInsertionScript.create("@src/file.kt ")
+    private val script = DraftInsertionScript.create("@src/file.kt ")
 
+    @Test
+    fun targetsOnlyTheUniqueAvailableHarnessComposer() {
         assertTrue(script.contains("[data-composer-input][contenteditable=\"true\"][role=\"textbox\"]"))
-        assertTrue(script.contains("editors.length !== 1"))
+        assertTrue(script.contains("element.isConnected"))
+        assertTrue(script.contains("element.getAttribute('aria-disabled') !== 'true'"))
         assertTrue(script.contains("!element.closest('[inert]')"))
-        assertTrue(script.contains("document.activeElement !== editor"))
-        assertTrue(script.contains("data.setData('text/plain', text)"))
-        assertTrue(script.contains("new ClipboardEvent('paste', { clipboardData: data"))
-        assertTrue(script.contains("editor.dispatchEvent(paste)"))
-        assertFalse(script.contains("navigator.clipboard"))
-        assertFalse(script.contains("fetch("))
-        assertFalse(script.contains("XMLHttpRequest"))
+        assertTrue(script.contains("editors.length !== 1"))
+        assertTrue(script.contains("editorRoot._editor || editorRoot.__lexicalEditor"))
     }
 
     @Test
-    fun logsOnlyBeforeDispatchAndNeverChecksTheInsertionResult() {
-        val script = DraftInsertionScript.create("@src/file.kt ")
-        val dispatch = "editor.dispatchEvent(paste)"
+    fun insertsIntoTheWritableRangeOrANewFinalParagraphInOneDiscreteUpdate() {
+        val update = script.substringAfter("lexicalEditor.update(() => {").substringBefore("}, { discrete: true });")
+        assertTrue(update != script && update.contains("lexicalEditor._pendingEditorState"))
+        assertTrue(update.substringBefore("editorRoot.focus(").contains("state?._selection"))
+        assertTrue(update.contains("setTextNodeRange")) // NodeSelection.insertText is a no-op.
+        assertTrue(update.contains("selection.insertText(text)"))
+        assertTrue(update.contains("_nodeMap?.get('root')"))
+        assertTrue(update.contains("root.select(end, end).insertParagraph()"))
+        assertTrue(update.contains("paragraph.selectEnd().insertText(text)"))
+        assertTrue(script.contains("{ discrete: true }"))
+        assertFalse(script.contains("._editorState"))
+        assertFalse(script.contains("getSelection("))
+    }
 
-        assertTrue(script.contains(dispatch))
-        assertTrue(script.substringBefore(dispatch).contains("console.log('not-inserted')"))
-        assertFalse(script.substringAfter(dispatch).contains("console."))
-        assertFalse(script.contains("defaultPrevented"))
-        assertFalse(script.contains("textContent"))
-        assertFalse(script.contains("requestAnimationFrame"))
+    @Test
+    fun leavesAnActiveCompositionAloneBeforeFocusingOrStartingAnEdit() {
+        assertTrue(script.substringBefore("lexicalEditor.update(")
+            .contains("lexicalEditor.isComposing()) return notInserted()"))
+    }
+
+    @Test
+    fun neverSimulatesPasteOrReadsBackTheDom() {
+        for (forbidden in listOf("ClipboardEvent", "dispatchEvent(", "navigator.clipboard", "textContent",
+                "requestAnimationFrame", "fetch(", "XMLHttpRequest")) {
+            assertFalse(forbidden, script.contains(forbidden))
+        }
     }
 
     @Test

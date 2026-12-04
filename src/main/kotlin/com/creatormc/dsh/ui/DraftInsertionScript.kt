@@ -1,32 +1,51 @@
 package com.creatormc.dsh.ui
 
-/** Builds a plain-text paste event for the active composer without accessing the system clipboard. */
+/** Builds a synchronous Lexical edit for the active composer without accessing the system clipboard. */
 internal object DraftInsertionScript {
     fun create(referenceText: String): String = """
         (function () {
-          let editor;
-          let paste;
+          const notInserted = () => console.log('not-inserted');
           try {
             const editors = Array.from(document.querySelectorAll(
               '[data-composer-input][contenteditable="true"][role="textbox"]'
             )).filter(function (element) {
               return element.isConnected && element.getAttribute('aria-disabled') !== 'true' && !element.closest('[inert]');
             });
-            if (editors.length !== 1) { console.log('not-inserted'); return; }
-            editor = editors[0];
+            if (editors.length !== 1) return notInserted();
+            const editorRoot = editors[0];
             const text = ${jsStringLiteral(referenceText)};
-            if (!text || /[\r\n\u0000]/.test(text)) { console.log('not-inserted'); return; }
+            // Never introduce the composer's reserved chip placeholders as literal path characters.
+            if (!text || /[\r\n\u0000\uE100-\uE11D\uFFFC]/.test(text)) return notInserted();
 
-            editor.focus({ preventScroll: true });
-            if (document.activeElement !== editor) { console.log('not-inserted'); return; }
-            const data = new DataTransfer();
-            data.setData('text/plain', text);
-            paste = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
+            const lexicalEditor = editorRoot._editor || editorRoot.__lexicalEditor;
+            const isBoundAndEditable = () => lexicalEditor?.getRootElement() === editorRoot && lexicalEditor.isEditable();
+            // An open IME preedit belongs to the current composition, not to a host insertion.
+            if (!isBoundAndEditable() || lexicalEditor.isComposing()) return notInserted();
+
+            lexicalEditor.update(() => {
+              // getEditorState() is the last commit. Only the pending state owns this update's selection.
+              const state = lexicalEditor._pendingEditorState;
+              const selection = state?._selection;
+              if (selection === undefined) return notInserted();
+              editorRoot.focus({ preventScroll: true });
+              if (document.activeElement !== editorRoot || !isBoundAndEditable()) return notInserted();
+
+              // NodeSelection also has insertText (a no-op), but not setTextNodeRange.
+              if (typeof selection?.setTextNodeRange === 'function' && typeof selection.insertText === 'function') {
+                selection.insertText(text);
+                return;
+              }
+              const root = state._nodeMap?.get('root');
+              if (!root) return notInserted();
+              // Select the root boundary, not the end of the last paragraph.
+              const end = root.getChildrenSize();
+              const paragraph = root.select(end, end).insertParagraph();
+              paragraph.selectEnd().insertText(text);
+            }, { discrete: true });
+
           } catch (_) {
-            console.log('not-inserted');
-            return;
+            // The editor may have unmounted. Never retry a possibly committed edit.
           }
-          try { editor.dispatchEvent(paste); } catch (_) {}
         })();
     """.trimIndent()
 
