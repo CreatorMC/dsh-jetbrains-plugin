@@ -1,27 +1,35 @@
-# IntelliJ Platform Plugin Template
+# DSH
 
-[![Twitter Follow](https://img.shields.io/badge/follow-%40JBPlatform-1DA1F2?logo=twitter)](https://twitter.com/JBPlatform)
-[![Developers Forum](https://img.shields.io/badge/JetBrains%20Platform-Join-blue)][jb:forum]
+Open DeepSeek Harness in an IDE tool window. Start a locally installed DSH command or connect to a running server.
+Use the context menus in the editor and Project view to add file, folder, and line-range references to a DSH draft.
+The plugin does not bundle the DSH service.
 
-## Local DeepSeek Harness settings
+在 IDE 工具窗口中使用 DeepSeek Harness。你可以启动本机已安装的 DSH 命令，或连接正在运行的服务。
+通过编辑器和项目视图的右键菜单，可将文件、目录或所选代码的行范围作为引用添加到 DSH 草稿。插件不内置 DSH 服务。
 
-In **Settings → Tools → DeepSeek Harness**, select local startup and enter or browse for the
-DSH command. Windows supports a `.cmd` launcher; on macOS and Linux, select the DSH executable
-or an executable script (not a shell command line).
+## Connect to DeepSeek Harness
 
-Leave **DSH_HOME directory** empty to use the `DSH_HOME` environment variable inherited by the IDE.
-If the variable is unset or blank, DSH uses `~/.dsh` on Windows, macOS, and Linux. Entering or
-selecting a directory takes precedence over the variable. Existing saved paths stay configured;
-clear the field and apply the settings to switch back to the inherited value.
+Open **Settings → Tools → DeepSeek Harness** and choose one of the following:
+
+- **Local startup:** enter or browse for the DSH command. Windows supports a `.cmd` launcher; on macOS and Linux,
+  select the DSH executable or an executable script (not a shell command line).
+- **Remote connection:** enter the Web address of a running DeepSeek Harness server. Use HTTPS on untrusted networks.
+
+Apply the settings and open the **DeepSeek Harness** tool window. If automatic startup is disabled, use **Start** or
+**Connect** in settings instead.
+
+For local startup, leave **DSH_HOME directory** empty to inherit the `DSH_HOME` environment variable from the IDE.
+If the variable is unset or blank, DSH uses `~/.dsh` on Windows, macOS, and Linux. Entering or selecting a directory
+takes precedence. Existing saved paths stay configured; clear the field and apply the settings to use the inherited value.
 
 ## Tool window shortcuts
 
-In the **DeepSeek Harness** tool window, open **⋮** and choose **Open in Browser** to open the current
-local or remote Harness entry in your system browser, or **Open Plugin Settings** to configure it.
-The browser action is disabled until the current session has an address.
+In the **DeepSeek Harness** tool window, open **⋮** and choose **Open in Browser** to open the current local or remote
+Harness entry in your system browser, or **Open Plugin Settings** to configure it. The browser action is disabled
+until the current session has an address.
 
-Under **⋮ → Title Bar Buttons**, check either action to show its icon to the left of **⋮**. Uncheck
-it to hide the icon. Both commands remain in the menu, and your choices are remembered across projects.
+Under **⋮ → Title Bar Buttons**, check either action to show its icon to the left of **⋮**. Uncheck it to hide the icon.
+Both commands remain in the menu, and your choices are remembered across projects.
 
 ## 从 IDE 插入引用后输入中文
 
@@ -32,115 +40,9 @@ it to hide the icon. Both commands remain in the menu, and your choices are reme
 
 使用原生窗口输入，或组件没有可安全接管的输入法监听器时，插件保留原有输入行为。
 
-## Plugin template structure
+## Build and install from disk
 
-A generated project contains the following content structure:
+With JDK 21, run `./gradlew test buildPlugin` (Windows: `.\gradlew.bat test buildPlugin`). In the IDE, go to
+**Settings → Plugins → ⚙ → Install Plugin from Disk…** and select the ZIP from `build/distributions/` without unpacking it.
 
-```
-.
-├── .run/                   Predefined Run/Debug Configurations
-├── build/                  Output build directory
-├── gradle
-│   ├── wrapper/            Gradle Wrapper
-├── src                     Plugin sources
-│   ├── main
-│   │   ├── kotlin/         Kotlin production sources
-│   │   └── resources/      Resources - plugin.xml, icons, messages
-├── .gitignore              Git ignoring rules
-├── build.gradle.kts        Gradle build configuration
-├── gradle.properties       Gradle configuration properties
-├── gradlew                 *nix Gradle Wrapper script
-├── gradlew.bat             Windows Gradle Wrapper script
-├── README.md               README
-└── settings.gradle.kts     Gradle project settings
-```
-
-In addition to the configuration files, the most crucial part is the `src` directory, which contains our implementation
-and the manifest for our plugin – [plugin.xml][file:plugin.xml].
-
-> [!NOTE]
-> To use Java in your plugin, create the `/src/main/java` directory.
-
-## Plugin configuration file
-
-The plugin configuration file is a [plugin.xml][file:plugin.xml] file located in the `src/main/resources/META-INF`
-directory.
-It provides general information about the plugin, its dependencies, extensions, and listeners.
-
-You can read more about this file in the [Plugin Configuration File][docs:plugin.xml] section of our documentation.
-
-If you're still not quite sure what this is all about, read our
-introduction: [What is the IntelliJ Platform?][docs:intro]
-
-$H$H Predefined Run/Debug configurations
-
-Within the default project structure, there is a `.run` directory provided containing predefined *Run/Debug
-configurations* that expose corresponding Gradle tasks:
-
-| Configuration name | Description                                                                                                                                                                         |
-|--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Run Plugin         | Runs [`:runIde`][gh:intellij-platform-gradle-plugin-runIde] IntelliJ Platform Gradle Plugin task. Use the *Debug* icon for plugin debugging.                                        |
-| Run Tests          | Runs [`:test`][gradle:lifecycle-tasks] Gradle task.                                                                                                                                 |
-| Run Verifications  | Runs [`:verifyPlugin`][gh:intellij-platform-gradle-plugin-verifyPlugin] IntelliJ Platform Gradle Plugin task to check the plugin compatibility against the specified IntelliJ IDEs. |
-
-> [!NOTE]
-> You can find the logs from the running task in the `idea.log` tab.
-
-## Publishing the plugin
-
-> [!TIP]
-> Make sure to follow all guidelines listed in [Publishing a Plugin][docs:publishing] to follow all recommended and
-> required steps.
-
-Releasing a plugin to [JetBrains Marketplace](https://plugins.jetbrains.com) is a straightforward operation that uses
-the `publishPlugin` Gradle task provided by
-the [intellij-platform-gradle-plugin][gh:intellij-platform-gradle-plugin-docs].
-
-You can also upload the plugin to the [JetBrains Plugin Repository](https://plugins.jetbrains.com/plugin/upload)
-manually via UI.
-
-## Useful links
-
-- [IntelliJ Platform SDK Plugin SDK][docs]
-- [IntelliJ Platform Gradle Plugin Documentation][gh:intellij-platform-gradle-plugin-docs]
-- [IntelliJ Platform Explorer][jb:ipe]
-- [JetBrains Marketplace Quality Guidelines][jb:quality-guidelines]
-- [IntelliJ Platform UI Guidelines][jb:ui-guidelines]
-- [JetBrains Marketplace Paid Plugins][jb:paid-plugins]
-- [IntelliJ SDK Code Samples][gh:code-samples]
-
-[docs]: https://plugins.jetbrains.com/docs/intellij
-
-[docs:intro]: https://plugins.jetbrains.com/docs/intellij/intellij-platform.html?from=IJPluginTemplate
-
-[docs:plugin.xml]: https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html?from=IJPluginTemplate
-
-[docs:publishing]: https://plugins.jetbrains.com/docs/intellij/publishing-plugin.html?from=IJPluginTemplate
-
-[file:plugin.xml]: ./src/main/resources/META-INF/plugin.xml
-
-[gh:code-samples]: https://github.com/JetBrains/intellij-sdk-code-samples
-
-[gh:intellij-platform-gradle-plugin]: https://github.com/JetBrains/intellij-platform-gradle-plugin
-
-[gh:intellij-platform-gradle-plugin-docs]: https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin.html
-
-[gh:intellij-platform-gradle-plugin-runIde]: https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin-tasks.html#runIde
-
-[gh:intellij-platform-gradle-plugin-verifyPlugin]: https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin-tasks.html#verifyPlugin
-
-[gradle:lifecycle-tasks]: https://docs.gradle.org/current/userguide/java_plugin.html#lifecycle_tasks
-
-[jb:github]: https://github.com/JetBrains/.github/blob/main/profile/README.md
-
-[jb:forum]: https://platform.jetbrains.com/
-
-[jb:quality-guidelines]: https://plugins.jetbrains.com/docs/marketplace/quality-guidelines.html
-
-[jb:paid-plugins]: https://plugins.jetbrains.com/docs/marketplace/paid-plugins-marketplace.html
-
-[jb:quality-guidelines]: https://plugins.jetbrains.com/docs/marketplace/quality-guidelines.html
-
-[jb:ipe]: https://jb.gg/ipe
-
-[jb:ui-guidelines]: https://jetbrains.github.io/ui
+[Report an issue](https://github.com/CreatorMC/dsh-jetbrains-plugin/issues) · [MIT License](LICENSE)
