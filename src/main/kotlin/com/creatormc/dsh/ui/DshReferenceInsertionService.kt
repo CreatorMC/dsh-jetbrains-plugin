@@ -8,7 +8,7 @@ import com.intellij.openapi.wm.ToolWindowManager
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.swing.SwingUtilities
 
-/** Wires draft insertion and its optional clipboard post-action to the IDE. */
+/** 在 IDE 中尝试将引用插入草稿，再按设置决定是否复制到剪贴板。 */
 internal class DshReferenceInsertionService(private val project: Project) : Disposable {
     private val disposed = AtomicBoolean(false)
     private val clipboard = ReferenceClipboardCopy(
@@ -61,7 +61,7 @@ internal fun insertReference(
         try {
             surface?.tryInsertDraftText(text)
         } finally {
-            // Copy is optional even when no browser surface was available.
+            // 即使没有可用的浏览器视图，也按设置决定是否复制。
             if (!isDisposed()) afterInsertionAttempt(text)
         }
     }

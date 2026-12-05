@@ -3,7 +3,7 @@ package com.creatormc.dsh.settings
 import com.intellij.DynamicBundle
 import org.jetbrains.annotations.PropertyKey
 
-/** Messages are resolved using the locale selected by the IntelliJ Platform. */
+/** 根据 IntelliJ Platform 的语言和地区设置读取消息。 */
 internal object DshBundle {
     private const val BUNDLE_NAME = "messages.MyMessageBundle"
     private val bundle = DynamicBundle(DshBundle::class.java, BUNDLE_NAME)

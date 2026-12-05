@@ -11,7 +11,7 @@ import java.net.URI
 import javax.swing.JComponent
 import javax.swing.SwingConstants
 
-/** Runs the native/browser implementation and switches to a stable Swing view if it cannot start. */
+/** 优先使用原生浏览器；若无法启动，则改用纯 Swing 视图。 */
 internal class FallbackBrowserSurfaceFactory(
     private val primary: BrowserSurfaceFactory,
     private val fallback: BrowserSurfaceFactory = SwingFallbackBrowserSurfaceFactory,
@@ -31,7 +31,7 @@ internal class FallbackBrowserSurfaceFactory(
     }
 }
 
-/** Small fallback surface with no external resources or browser dependencies. */
+/** 轻量备用视图，不依赖外部资源或浏览器。 */
 internal object SwingFallbackBrowserSurfaceFactory : BrowserSurfaceFactory {
     val MESSAGE: String get() = DshBundle.message("browser.fallback")
 

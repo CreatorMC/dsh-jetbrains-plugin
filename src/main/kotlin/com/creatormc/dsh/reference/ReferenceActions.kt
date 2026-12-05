@@ -17,21 +17,21 @@ import com.intellij.openapi.vfs.VirtualFile
 
 internal enum class ReferenceActionKind { FILE, CONTAINING_FOLDER, FOLDER, SNIPPET }
 
-/** Shared action policy and path-only insertion lifecycle. */
+/** 各引用操作共用的启用规则和路径引用插入流程。 */
 abstract class ReferenceAction internal constructor(
     private val kind: ReferenceActionKind,
     key: String,
 ) : AnAction(
     DshBundle.message(key), null, IconLoader.getIcon("/icons/dshRefer.svg", ReferenceAction::class.java),
 ), DumbAware {
-    // Project View's file keys are derived by background data rules.
+    // 项目视图的文件数据键需要由平台在后台求值。
     override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
 
     override fun update(event: AnActionEvent) {
         val project = event.project
         event.presentation.isEnabledAndVisible = when {
             project == null -> false
-            // Only the editor branch reads live caret/selection state on the UI thread.
+            // 只有编辑器分支需要在界面线程上读取当前光标位置和选区。
             event.place == ActionPlaces.EDITOR_POPUP ->
                 event.updateSession.compute(this, "resolveEditorReference", ActionUpdateThread.EDT) {
                     ReferenceResolver.resolve(event, project, kind) != null
@@ -54,7 +54,7 @@ class ReferContainingFolderAction : ReferenceAction(ReferenceActionKind.CONTAINI
 class ReferFolderAction : ReferenceAction(ReferenceActionKind.FOLDER, "reference.action.folder")
 class ReferCodeSnippetAction : ReferenceAction(ReferenceActionKind.SNIPPET, "reference.action.snippet")
 
-/** Resolves only an explicit menu context; never guesses from the active editor. */
+/** 只根据触发菜单的上下文解析引用，不从当前活动的编辑器推断。 */
 internal object ReferenceResolver {
     fun resolve(event: AnActionEvent, project: Project, kind: ReferenceActionKind): DshReference? = when (event.place) {
         ActionPlaces.PROJECT_VIEW_POPUP -> resolveProjectView(event, project, kind)
@@ -64,7 +64,7 @@ internal object ReferenceResolver {
 
     private fun resolveProjectView(event: AnActionEvent, project: Project, kind: ReferenceActionKind): DshReference? {
         if (kind == ReferenceActionKind.SNIPPET) return null
-        // Count raw tree nodes before the platform filters non-file items out of the file array.
+        // 平台会从文件数组中过滤掉非文件项，所以要先检查原始选中节点的数量。
         val items = event.getData(PlatformCoreDataKeys.SELECTED_ITEMS)
         if (items != null && items.size != 1) return null
         val itemFile = items?.singleOrNull() as? VirtualFile
@@ -105,7 +105,7 @@ internal object ReferenceResolver {
         val selection = editor.selectionModel
         if (kind == ReferenceActionKind.SNIPPET) {
             if (!selection.hasSelection() || editor.caretModel.caretCount != 1) {
-                return null // Multi-caret selections cannot be represented by one contiguous line range.
+                return null // 多光标选区无法用一个连续的行范围表示。
             }
             val lines = selectedLineRange(
                 editor.document.textLength, editor.document::getLineNumber,

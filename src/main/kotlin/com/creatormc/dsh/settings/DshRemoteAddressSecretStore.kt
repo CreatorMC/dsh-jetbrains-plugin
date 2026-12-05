@@ -4,7 +4,7 @@ import com.intellij.credentialStore.CredentialAttributes
 import com.intellij.credentialStore.generateServiceName
 import com.intellij.ide.passwordSafe.PasswordSafe
 
-/** A null read means absent; an unavailable credential store must fail instead. */
+/** 返回 null 仅表示凭据不存在；凭据库不可用时必须抛出异常。 */
 internal interface DshRemoteAddressSecretStore {
     fun read(key: String): String?
     fun write(key: String, privateSuffix: String?)
@@ -14,10 +14,10 @@ internal object DshPasswordSafeRemoteAddressStore : DshRemoteAddressSecretStore 
     override fun read(key: String): String? {
         val safe = PasswordSafe.instance
         val credentials = safe.get(attributes(key))
-        // The IDE may switch to memory-only after initializing an unavailable provider.
+        // 若凭据库不可用，IDE 可能在尝试初始化后切换到仅内存模式。
         check(!safe.isMemoryOnly)
         if (credentials == null) return null
-        // Some providers return credentials without a password if locked or access is denied.
+        // 有些凭据库被锁定或拒绝访问时，仍会返回不含密码的凭据。
         return checkNotNull(credentials.getPasswordAsString())
     }
 
@@ -34,5 +34,5 @@ internal object DshPasswordSafeRemoteAddressStore : DshRemoteAddressSecretStore 
     )
 }
 
-/** Intentionally does not retain the provider exception, which may contain sensitive input. */
+/** 不保留凭据库抛出的原始异常，以免泄露敏感输入。 */
 internal class DshRemoteAddressStorageException : IllegalStateException("Unable to update the private DSH address in Password Safe")

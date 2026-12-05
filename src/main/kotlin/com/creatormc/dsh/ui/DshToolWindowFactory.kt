@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.swing.JComponent
 import javax.swing.SwingConstants
 
-/** Creates the browser lazily, only when the project tool window is actually visible. */
+/** 只在项目的工具窗口实际可见时创建浏览器。 */
 class DshToolWindowFactory internal constructor(
     private val browserSurfaceFactory: BrowserSurfaceFactory,
 ) : ToolWindowFactory, DumbAware {
@@ -45,7 +45,7 @@ class DshToolWindowFactory internal constructor(
         view.register()
         Disposer.register(lifetime, controller.subscribe { status ->
             view.render(status)
-            ActivityTracker.getInstance().inc() // The browser action may now have (or have lost) its URI.
+            ActivityTracker.getInstance().inc() // 入口 URI 的可用性可能已变化，刷新“在浏览器中打开”操作的状态。
         })
         view.panel.addHierarchyListener { event ->
             if (event.changeFlags and HierarchyEvent.SHOWING_CHANGED.toLong() != 0L && !lifetime.isDisposed) {
@@ -58,7 +58,7 @@ class DshToolWindowFactory internal constructor(
     }
 
     companion object {
-        const val ID = "MyToolWindow" // Keep existing tool window layout and stripe preferences.
+        const val ID = "MyToolWindow" // 沿用此 ID 以保留工具窗口的布局和侧栏按钮设置。
         private val viewRegistry = ConcurrentHashMap<Project, ToolWindowView>()
 
         internal fun activeBrowserView(project: Project): ToolWindowView.BrowserView? =

@@ -15,7 +15,7 @@ internal fun localDshCommandLine(
     val commandLine = if (isWindows) {
         GeneralCommandLine("cmd.exe", "/d", "/s", "/c", "call", executable)
     } else {
-        // Resolve a relative file path against the project, but allow bare commands on PATH.
+        // 相对路径以项目目录为基准解析；只给出命令名时，通过 PATH 查找。
         val program = if ('/' in executable && !script.isAbsolute) {
             File(projectDirectory, executable).absolutePath
         } else executable

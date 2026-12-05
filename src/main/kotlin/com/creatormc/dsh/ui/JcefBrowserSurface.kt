@@ -22,7 +22,7 @@ import org.cef.network.CefRequest.ResourceType.RT_MAIN_FRAME
 import org.cef.network.CefRequest.TransitionType
 import org.cef.network.CefResponse
 
-/** JCEF implementation kept behind BrowserSurface so the rest of the plugin stays engine-agnostic. */
+/** 通过 BrowserSurface 封装 JCEF，插件的其余部分无需依赖具体的浏览器引擎。 */
 internal class JcefBrowserSurface private constructor(
     private val browser: JBCefBrowser,
 ) : BrowserSurface {
@@ -76,8 +76,8 @@ internal class JcefBrowserSurface private constructor(
                     request: CefRequest,
                     response: CefResponse,
                 ): Boolean {
-                    // Chromium can substitute its own error page, e.g. for an empty 404 response.
-                    // Report that HTTP failure from the real navigation's response before that happens.
+                    // Chromium 可能用内置错误页替换原始响应，例如响应体为空的 404。
+                    // 要在替换前根据原始导航响应报告 HTTP 错误。
                     if (load.isAwaitingResult) load.onHttpResponse(request.url, response.status)
                     return false
                 }
@@ -118,9 +118,9 @@ internal class JcefBrowserSurface private constructor(
             draftIme?.beforeReferenceInsertion()
             cefBrowser.executeJavaScript(script, source, 0)
         } catch (_: Exception) {
-            // The browser may have closed before dispatch.
+            // 浏览器可能在脚本投递前就已关闭。
         } catch (_: LinkageError) {
-            // Native browser bindings may be unavailable.
+            // 浏览器的原生绑定可能不可用。
         }
     }
 
@@ -128,7 +128,7 @@ internal class JcefBrowserSurface private constructor(
         val uri = pendingUri.getAndSet(null) ?: return
         if (load.isDisposed) return
         try {
-            // The JBCefBrowser.loadURL wrapper logs the full URL at debug level. Its query may contain a token.
+            // JBCefBrowser.loadURL 会在调试日志中记录完整 URL，而查询参数可能包含令牌。
             browser.cefBrowser.loadURL(uri.toASCIIString())
         } catch (_: Exception) {
             load.report(BrowserLoadResult.Unavailable)
@@ -141,7 +141,7 @@ internal class JcefBrowserSurface private constructor(
         if (!load.dispose()) return
         pendingUri.set(null)
         draftIme?.close()
-        // This browser owns its default JCEF client and disposes its handlers along with it.
+        // 浏览器拥有默认的 JCEF 客户端；释放浏览器时，客户端及其处理器也会一并释放。
         Disposer.dispose(browser)
     }
 

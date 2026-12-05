@@ -11,7 +11,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.wm.ToolWindowManager
 import javax.swing.JComponent
 
-/** Preferences are shared, while the manual controls act on the project that opened Settings. */
+/** 各项目共享设置，但手动操作只对打开设置页的项目生效。 */
 class DshSettingsConfigurable(private val project: Project) : Configurable {
     private val settings get() = DshSettingsService.getInstance()
     private val controller: DshSessionController?
@@ -60,7 +60,7 @@ class DshSettingsConfigurable(private val project: Project) : Configurable {
         if (edited != null) {
             try {
                 if (previous.remoteAddressHasPrivateSuffix || address?.privateSuffix != null) {
-                    // Password Safe can use an OS keychain. Keep that I/O off the EDT without allowing a partial save.
+                    // Password Safe 可能访问系统钥匙串；在 EDT 外完成凭据读写，成功后再应用设置，以免只保存一部分。
                     ProgressManager.getInstance().run(object : Task.WithResult<Unit, DshRemoteAddressStorageException>(
                         project, DshBundle.message("settings.remote.saving"), false,
                     ) {
@@ -119,7 +119,7 @@ class DshSettingsConfigurable(private val project: Project) : Configurable {
         }
 
         val manager = ToolWindowManager.getInstance(project)
-        // Reserve the manual session before showing the window so its first-show auto action cannot take over.
+        // 先登记手动会话，再显示工具窗口，避免窗口首次显示时触发自动启动或连接。
         session.startManually(draft, explicitAddress)
         val window = manager.getToolWindow(DshToolWindowFactory.ID)
         if (window != null) window.show()

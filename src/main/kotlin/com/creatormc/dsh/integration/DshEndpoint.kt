@@ -4,10 +4,10 @@ import java.net.URI
 import java.util.Locale
 
 /**
- * A validated local Harness UI endpoint. Construction is restricted to HTTP(S)
- * URIs with an explicitly allowed loopback authority; this type does not perform
- * DNS lookups or initiate connections. A future transport must still verify the
- * connected peer and control proxies/redirects.
+ * 已校验的本地 Harness 界面端点。
+ * 仅接受 HTTP(S) URI，主机须是明确允许的回环地址，端口可省略。
+ * 此类型不查询 DNS，也不发起连接。
+ * 未来的传输层仍须验证实际连接的对端，并控制代理和重定向。
  */
 class DshEndpoint private constructor(val uri: URI) {
     companion object {
@@ -15,7 +15,7 @@ class DshEndpoint private constructor(val uri: URI) {
         private val dotSegment = Regex("(?i)(?:^|/)(?:%2e|\\.){1,2}(?:/|$)")
         private val encodedSeparator = Regex("(?i)%(?:2f|5c)")
 
-        /** Validate a configured endpoint before passing it to a future coordinator. */
+        /** 校验配置中的端点，供后续的协调器使用。 */
         fun from(uri: URI): DshEndpoint {
             require(uri.isAbsolute && !uri.isOpaque) { "Endpoint must be an absolute hierarchical URI" }
             require(uri.scheme?.lowercase(Locale.ROOT) in setOf("http", "https")) {

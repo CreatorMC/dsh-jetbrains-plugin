@@ -1,6 +1,6 @@
 package com.creatormc.dsh.ui
 
-/** Optional post-action, independent of the browser's insertion result. */
+/** 尝试插入后按设置复制到剪贴板，不依赖浏览器的插入结果。 */
 internal class ReferenceClipboardCopy(
     private val isEnabled: () -> Boolean,
     private val writeText: (String) -> Unit,
@@ -10,9 +10,9 @@ internal class ReferenceClipboardCopy(
         try {
             writeText(text)
         } catch (_: Exception) {
-            // The system clipboard may be busy or unavailable.
+            // 系统剪贴板可能正被占用或不可用。
         } catch (_: LinkageError) {
-            // Clipboard support may be absent from the IDE runtime.
+            // IDE 运行时可能不支持剪贴板。
         }
     }
 }

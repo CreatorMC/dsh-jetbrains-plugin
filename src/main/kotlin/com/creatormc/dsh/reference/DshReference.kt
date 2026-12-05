@@ -1,6 +1,6 @@
 package com.creatormc.dsh.reference
 
-/** A path-only reference to a project workspace entry; no source text is retained. */
+/** 通过路径引用项目工作区中的文件或目录，不保留源码文本。 */
 internal data class DshReference(
     val path: String,
     val kind: Kind,
@@ -9,14 +9,14 @@ internal data class DshReference(
     enum class Kind { FILE, DIRECTORY }
 }
 
-/** One-based inclusive line range. */
+/** 行号从 1 开始，范围包含首尾两行。 */
 internal data class LineRange(val start: Int, val endInclusive: Int = start) {
     init {
         require(start > 0 && endInclusive >= start)
     }
 }
 
-/** Formats only paths accepted by the installed DSH @file grammar. */
+/** 只格式化符合当前 DSH 版本 `@file` 语法的路径。 */
 internal object DshReferenceFormatter {
     private val forbidden = Regex("[\\u0000-\\u001f\\u007f-\\u009f\\\"]")
 
@@ -44,7 +44,7 @@ internal object DshReferenceFormatter {
     }
 }
 
-/** Converts a non-empty editor selection to one-based, inclusive logical lines. */
+/** 将编辑器中的非空选区换算为逻辑行范围，行号从 1 开始，含首尾两行。 */
 internal fun selectedLineRange(textLength: Int, lineAtOffset: (Int) -> Int, start: Int, end: Int): LineRange? {
     if (start < 0 || end <= start || end > textLength) return null
     val firstLine = lineAtOffset(start) + 1

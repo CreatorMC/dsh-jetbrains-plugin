@@ -30,7 +30,7 @@ internal class DshToolWindowActions(
         DshBundle.message("toolwindow.action.openBrowser"), AllIcons.General.Web, "com.creatormc.dsh.title.pinBrowser",
         available = { sessionStatus(it).browserUri() != null },
     ) { project ->
-        // Resolve again at click time: the session may have stopped or changed since the menu opened.
+        // 菜单打开后会话可能已停止或切换，点击时要重新获取入口 URI。
         sessionStatus(project).browserUri()?.let { openBrowser(project, it) }
     }
     private val settings = PinnableAction(
@@ -61,11 +61,11 @@ private class PinnableAction(
         override fun isSelected(e: AnActionEvent) = pinned
         override fun setSelected(e: AnActionEvent, state: Boolean) {
             PropertiesComponent.getInstance().setValue(pinKey, state, false)
-            ActivityTracker.getInstance().inc() // Refresh title bars in all open projects.
+            ActivityTracker.getInstance().inc() // 刷新所有已打开项目的标题栏。
         }
     }
 
-    // The session controller is confined to the EDT. No I/O or service creation in update().
+    // 会话控制器只能在 EDT 上访问。update() 不执行 I/O，也不创建服务。
     override fun getActionUpdateThread() = ActionUpdateThread.EDT
 
     override fun update(e: AnActionEvent) {

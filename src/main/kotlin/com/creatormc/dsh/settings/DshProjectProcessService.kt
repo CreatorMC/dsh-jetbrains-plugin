@@ -21,7 +21,7 @@ internal sealed interface DshProcessEvent {
     data class Failed(val message: String) : DshProcessEvent
 }
 
-/** Owns the local process only. Launch, callbacks and termination are serialized off the EDT. */
+/** 仅管理本地进程；工作线程在 EDT 外串行处理启动、进程回调和终止任务。 */
 internal class DshProjectProcessService(private val project: Project) : Disposable {
     private val log = Logger.getInstance(DshProjectProcessService::class.java)
     private val worker = AppExecutorUtil.createBoundedApplicationPoolExecutor("DeepSeek Harness process", 1)
@@ -29,9 +29,9 @@ internal class DshProjectProcessService(private val project: Project) : Disposab
     private val lifecycleLock = Any()
     @Volatile private var disposed = false
 
-    // Accessed only on the worker. Retain a stopping process until it actually exits.
+    // 只有工作线程访问此字段；收到停止请求后仍保留进程引用，直到进程退出。
     private var current: Run? = null
-    // Published so dispose can request process-tree termination before the worker drains.
+    // 供 dispose 跨线程读取，以便在队列清空前请求终止进程树。
     @Volatile private var activeRun: Run? = null
 
     fun start(settings: DshSettingsState, onEvent: (DshProcessEvent) -> Unit) {
@@ -88,8 +88,8 @@ internal class DshProjectProcessService(private val project: Project) : Disposab
             generation.incrementAndGet()
         }
 
-        // Request termination immediately, then let the worker perform bounded waiting and escalation.
-        // The executor is shut down only after this cleanup task has been accepted.
+        // 立即请求终止进程，由工作线程限时等待，必要时强制终止。
+        // 先提交清理任务，再关闭执行器。
         activeRun?.let { run ->
             runCatching { run.termination.request() }
                 .onFailure { log.warn("Failed to request termination of the local DSH process", it) }
@@ -194,7 +194,7 @@ internal class DshProjectProcessService(private val project: Project) : Disposab
     private class Run(val ticket: Long, val handler: OSProcessHandler) {
         val termination = DshProcessTermination(
             isTerminated = { handler.isProcessTerminated },
-            destroy = { handler.destroyProcess() }, // OSProcessHandler terminates the process tree by default.
+            destroy = { handler.destroyProcess() }, // OSProcessHandler 默认终止整个进程树。
             waitFor = handler::waitFor,
             destroyForcibly = {
                 handler.process.toHandle().descendants().forEach { it.destroyForcibly() }

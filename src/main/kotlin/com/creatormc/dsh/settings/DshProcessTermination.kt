@@ -1,6 +1,6 @@
 package com.creatormc.dsh.settings
 
-/** Coordinates the one-shot destroy request and bounded escalation for a managed process. */
+/** 只发一次常规终止请求；若请求失败或等待超时，则强制终止并限时等待进程退出。 */
 internal class DshProcessTermination(
     private val isTerminated: () -> Boolean,
     private val destroy: () -> Unit,

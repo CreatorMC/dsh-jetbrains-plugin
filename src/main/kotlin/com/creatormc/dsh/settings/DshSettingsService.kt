@@ -39,7 +39,7 @@ class DshSettingsService internal constructor(
         loadState(updated)
     }
 
-    /** A required suffix is never silently dropped. Call off the EDT. */
+    /** 在 EDT 外调用。若无法恢复必需的私密后缀，返回 null，而不是不带后缀的地址。 */
     fun remoteAddressText(state: DshSettingsState): String? {
         val saved = state.copyState().apply { sanitizeRemoteAddress() }
         if (!saved.remoteAddressHasPrivateSuffix) return saved.remoteAddress
@@ -57,7 +57,7 @@ class DshSettingsService internal constructor(
         return restored.uri.toString()
     }
 
-    /** Updates the draft only after Password Safe succeeds. Call off the EDT, then commit the draft. */
+    /** 在 EDT 外调用；Password Safe 操作成功后才更新草稿，再由调用方提交。 */
     internal fun saveRemoteAddress(state: DshSettingsState, address: DshRemoteAddress?) {
         val previous = state.copyState().apply { sanitizeRemoteAddress() }
         val previousKey = previous.credentialKey()
@@ -83,7 +83,7 @@ class DshSettingsService internal constructor(
                 check(secretStore.read(previousKey) == null)
             }
         } catch (failure: Exception) {
-            // A provider may have applied a write before reporting failure.
+            // 凭据库报告失败时，写入可能已经生效。
             if (deletingPrevious && previousKey != null) tryWrite(previousKey, previousSuffix)
             if (writingNew && key != null) tryWrite(key, null)
             if (failure is CancellationException) throw failure
@@ -99,14 +99,14 @@ class DshSettingsService internal constructor(
         try {
             secretStore.write(key, suffix)
         } catch (_: Exception) {
-            // Best-effort rollback. The original failure is reported without the provider's data.
+            // 尽力回滚；仍报告最初的失败，但不附带凭据库返回的数据。
         }
     }
 
     private fun DshSettingsState.sanitizeRemoteAddress() {
         val suffixStart = remoteAddress.indexOfAny(charArrayOf('?', '#'))
         if (suffixStart >= 0) {
-            // Never serialize a suffix supplied through XML or another caller of loadState/update.
+            // 无论后缀来自 XML 还是来自 loadState 或 update 的其他调用方，都不应将其序列化。
             remoteAddress = remoteAddress.substring(0, suffixStart)
             remoteAddressHasPrivateSuffix = true
             remoteAddressCredentialId = ""
@@ -122,7 +122,7 @@ class DshSettingsService internal constructor(
         remoteAddressCredentialId.takeIf { remoteAddressHasPrivateSuffix && it.isNotEmpty() }
             ?.let { credentialKey(it, remoteAddress) }
 
-    // Do not let a stale ID restore a suffix onto a different public address (e.g. edited XML).
+    // 将凭据 ID 与公开地址绑定，避免地址被改动后（如手动编辑 XML）仍用旧 ID 恢复原后缀。
     private fun credentialKey(id: String, publicAddress: String): String {
         val addressDigest = MessageDigest.getInstance("SHA-256").digest(publicAddress.toByteArray())
         return "$id/${HexFormat.of().formatHex(addressDigest)}"

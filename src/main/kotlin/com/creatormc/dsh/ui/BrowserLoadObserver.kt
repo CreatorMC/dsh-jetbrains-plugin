@@ -2,7 +2,7 @@ package com.creatormc.dsh.ui
 
 import javax.swing.SwingUtilities
 
-/** Delivers the first terminal result for a surface's initial navigation. */
+/** 浏览器视图首次导航成功或失败时，只通知一次。 */
 internal class BrowserLoadObserver {
     private var started = false
     private var reported = false
@@ -28,7 +28,7 @@ internal class BrowserLoadObserver {
         when (status) {
             in 200..299 -> report(BrowserLoadResult.Loaded)
             in 400..599 -> report(BrowserLoadResult.HttpError(status))
-            // Redirects and non-HTTP status (such as 0 on a canceled navigation) are not terminal.
+            // 重定向和非 HTTP 状态码（如导航取消时的 0）都不算最终结果。
         }
     }
 
@@ -46,7 +46,7 @@ internal class BrowserLoadObserver {
             reported = true
         }
         val deliver = Runnable {
-            // Check again on the EDT: a disconnect may have disposed us after this task was queued.
+            // 在 EDT 上再次检查：任务入队后，连接可能已断开，观察器也随之释放。
             val recipient = synchronized(this) { callback.also { callback = null } }
             if (!isDisposed) recipient?.invoke(result)
         }

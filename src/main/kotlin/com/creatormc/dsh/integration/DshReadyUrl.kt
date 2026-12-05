@@ -3,7 +3,7 @@ package com.creatormc.dsh.integration
 import java.net.URI
 import java.util.Locale
 
-/** A DSH Web startup URL, including its per-process authentication token. */
+/** DSH Web 启动时公布的 URL，包含该进程专用的认证令牌。 */
 class DshReadyUrl private constructor(val uri: URI) {
     companion object {
         private val authorityPattern = Regex("(?i)(localhost|127\\.0\\.0\\.1|\\[::1\\]):([0-9]+)")

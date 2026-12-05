@@ -13,7 +13,7 @@ import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.SwingConstants
 
-/** Centered call to action when the selected mode requires configuration. */
+/** 所选模式缺少必要配置时，在窗口中央提示用户打开设置。 */
 internal object MissingSettingsPanel {
     fun create(mode: DshConnectionMode, onOpenSettings: () -> Unit): JBPanel<*> {
         val description = when (mode) {

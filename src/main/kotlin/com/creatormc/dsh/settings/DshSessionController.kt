@@ -15,7 +15,7 @@ internal sealed interface DshSessionStatus {
     data class Failed(val mode: DshConnectionMode, val message: String) : DshSessionStatus
 }
 
-/** One session per project. All inputs and callbacks are delivered on the EDT by the adapters. */
+/** 每个项目维护一个会话。适配器在事件分派线程（EDT）上向控制器传递所有输入和回调。 */
 internal class DshSessionController(
     initialSettings: DshSettingsState,
     private val launchLocal: (DshSettingsState, (DshProcessEvent) -> Unit) -> Unit,
@@ -81,7 +81,7 @@ internal class DshSessionController(
         }
     }
 
-    /** Only the tool window can confirm the initial main-frame navigation. */
+    /** 只有工具窗口能确认主框架首次导航成功。 */
     fun remoteLoaded(id: Long) {
         val opening = status as? DshSessionStatus.OpeningRemote ?: return
         val current = attempt?.takeIf { it.id == id && opening.id == id } ?: return
@@ -108,7 +108,7 @@ internal class DshSessionController(
     }
 
     private fun start(settings: DshSettingsState, explicitAddress: DshRemoteAddress?) {
-        // Validate before replacing a working session. Each backend receives only its own mode's input.
+        // 先校验当前模式的输入，再替换正在运行的会话。本地启动和远程连接只使用各自的配置。
         val mode = settings.connectionMode
         if (explicitAddress == null && settings.isUnconfigured()) {
             if (attempt == null) publish(DshSessionStatus.NeedsConfiguration(mode))
@@ -217,7 +217,7 @@ internal class DshSessionController(
     private fun publish(next: DshSessionStatus) {
         if (status == next) return
         status = next
-        // A view may synchronously report a failure (e.g. unavailable browser).
+        // 视图可能在回调中同步报告故障（如浏览器不可用），导致状态再次改变。
         for (listener in listeners.toList()) {
             if (status !== next) break
             if (listener in listeners) listener(next)

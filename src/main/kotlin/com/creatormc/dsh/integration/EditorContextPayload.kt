@@ -1,11 +1,11 @@
 package com.creatormc.dsh.integration
 
 /**
- * IDE-independent context that a future editor action can explicitly send to DSH.
+ * 独立于 IDE 的编辑器上下文，供未来的编辑器操作显式发送给 DSH。
  *
- * Offsets use the JVM/IntelliJ UTF-16 string-index convention; line numbers are one-based
- * and inclusive. This model deliberately contains no IntelliJ or browser types so transport
- * can evolve independently of the embedded UI implementation.
+ * 偏移量遵循 JVM 和 IntelliJ 的字符串索引约定，以 UTF-16 码元计数。
+ * 行号从 1 开始，范围包含首尾两行。
+ * 模型不依赖 IntelliJ 或浏览器类型，因此传输层可以独立于内嵌界面演进。
  */
 data class EditorContextPayload(
     val content: String,

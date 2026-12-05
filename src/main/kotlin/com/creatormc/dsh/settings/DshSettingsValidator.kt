@@ -47,7 +47,7 @@ object DshSettingsValidator {
 
     fun portArgument(value: String): String = value.trim().ifEmpty { "0" }
 
-    /** With no override, let DSH use the inherited variable or its own platform default. */
+    /** 设置留空时不覆盖 DSH_HOME，由 DSH 使用继承的值或当前平台的默认值。 */
     internal fun commandEnvironment(state: DshSettingsState): Map<String, String> =
         if (state.dshHome.isBlank()) emptyMap() else mapOf("DSH_HOME" to resolveDshHome(state.dshHome).toString())
 }

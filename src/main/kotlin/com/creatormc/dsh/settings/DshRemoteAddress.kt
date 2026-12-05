@@ -3,7 +3,7 @@ package com.creatormc.dsh.settings
 import java.net.URI
 import java.net.URISyntaxException
 
-/** A remote browser entry URL, preserving the raw mount path and any private query/fragment. */
+/** 浏览器访问远程服务的入口 URL，原样保留挂载路径、查询串和片段；后两者视为私密信息。 */
 internal class DshRemoteAddress private constructor(
     val uri: URI,
     val publicAddress: String,
@@ -15,7 +15,7 @@ internal class DshRemoteAddress private constructor(
             val uri = try {
                 URI(address).parseServerAuthority()
             } catch (_: URISyntaxException) {
-                // The exception includes the original URL, which may contain a launch token.
+                // 不传出此异常：其中包含原始 URL，可能泄露启动令牌。
                 return null
             }
 
@@ -23,7 +23,7 @@ internal class DshRemoteAddress private constructor(
             if (!scheme.equals("http", ignoreCase = true) && !scheme.equals("https", ignoreCase = true)) return null
             if (uri.host.isNullOrEmpty() || uri.rawUserInfo != null) return null
 
-            // URI already rejects malformed and overflowing ports, but treats an empty explicit port as omitted.
+            // URI 会拒绝格式错误或数值溢出的端口，但会把冒号后留空的端口视为未指定。
             if (uri.rawAuthority.endsWith(':') || (uri.port != -1 && uri.port !in 1..65535)) return null
 
             val suffixStart = address.indexOfAny(charArrayOf('?', '#'))

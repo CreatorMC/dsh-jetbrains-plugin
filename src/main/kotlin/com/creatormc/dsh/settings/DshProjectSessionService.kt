@@ -8,7 +8,7 @@ import com.intellij.util.concurrency.AppExecutorUtil
 import java.util.concurrent.TimeUnit
 import javax.swing.SwingUtilities
 
-/** Platform adapter for the EDT-confined session controller. */
+/** 对接平台服务，将回调交给只在 EDT 上运行的会话控制器。 */
 internal class DshProjectSessionService(private val project: Project) : Disposable {
     private val settings = DshSettingsService.getInstance()
     @Volatile private var disposed = false

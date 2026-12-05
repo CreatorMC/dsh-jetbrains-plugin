@@ -13,7 +13,7 @@ import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
 import javax.swing.JButton
 
-/** The form displays drafts and observes a session; it does not launch processes or open the browser. */
+/** 表单展示设置草稿和会话状态，不负责启动进程或打开浏览器。 */
 internal class DshSettingsForm(
     project: Project,
     private val canRun: Boolean,
@@ -99,14 +99,14 @@ internal class DshSettingsForm(
     fun readSettings(saved: DshSettingsState): DshSettingsState = saved.copyState().apply {
         dshExecutablePath = executable.text.trim()
         port = this@DshSettingsForm.port.text.trim()
-        // The old default marker is reserved for migration; an explicit override must survive reload.
+        // 旧默认占位符仅用于迁移；若用户手动填写它，则改用等价路径，以免重新加载时被清空。
         dshHome = home.text.trim().let { if (it == DshSettingsState.LEGACY_DEFAULT_DSH_HOME) "~/.dsh" else it }
         connectionMode = selectedMode()
         autoStartOnProjectOpen = autoStart.isSelected
         copyReferenceToClipboard = copyReference.isSelected
     }
 
-    /** Null means leave the saved address and its credential alone, even when other settings change. */
+    /** 返回 null 表示地址未修改；即使其他设置有变，也沿用已保存的地址和凭据。 */
     fun editedRemoteText(): String? = remoteAddress.text.trim().takeUnless { it == savedRemoteText }
 
     fun render(value: DshSessionStatus) {

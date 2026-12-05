@@ -1,6 +1,6 @@
 package com.creatormc.dsh.ui
 
-/** Builds a synchronous Lexical edit for the active composer without accessing the system clipboard. */
+/** 生成脚本，用 Lexical 同步编辑当前草稿，不访问系统剪贴板。 */
 internal object DraftInsertionScript {
     fun create(referenceText: String): String = """
         (function () {
@@ -14,37 +14,37 @@ internal object DraftInsertionScript {
             if (editors.length !== 1) return notInserted();
             const editorRoot = editors[0];
             const text = ${jsStringLiteral(referenceText)};
-            // Never introduce the composer's reserved chip placeholders as literal path characters.
+            // 路径中不能包含草稿编辑器为内嵌标签预留的占位字符。
             if (!text || /[\r\n\u0000\uE100-\uE11D\uFFFC]/.test(text)) return notInserted();
 
             const lexicalEditor = editorRoot._editor || editorRoot.__lexicalEditor;
             const isBoundAndEditable = () => lexicalEditor?.getRootElement() === editorRoot && lexicalEditor.isEditable();
-            // An open IME preedit belongs to the current composition, not to a host insertion.
+            // 输入法正在组字时，宿主不插入引用，以免打断当前组字。
             if (!isBoundAndEditable() || lexicalEditor.isComposing()) return notInserted();
 
             lexicalEditor.update(() => {
-              // getEditorState() is the last commit. Only the pending state owns this update's selection.
+              // getEditorState() 返回上次提交的状态，本次更新的选区只能从待提交状态中读取。
               const state = lexicalEditor._pendingEditorState;
               const selection = state?._selection;
               if (selection === undefined) return notInserted();
               editorRoot.focus({ preventScroll: true });
               if (document.activeElement !== editorRoot || !isBoundAndEditable()) return notInserted();
 
-              // NodeSelection also has insertText (a no-op), but not setTextNodeRange.
+              // NodeSelection 的 insertText 是空操作，且没有 setTextNodeRange 方法。
               if (typeof selection?.setTextNodeRange === 'function' && typeof selection.insertText === 'function') {
                 selection.insertText(text);
                 return;
               }
               const root = state._nodeMap?.get('root');
               if (!root) return notInserted();
-              // Select the root boundary, not the end of the last paragraph.
+              // 在根节点末尾插入新段落，而不是在最后一段的末尾追加文本。
               const end = root.getChildrenSize();
               const paragraph = root.select(end, end).insertParagraph();
               paragraph.selectEnd().insertText(text);
             }, { discrete: true });
 
           } catch (_) {
-            // The editor may have unmounted. Never retry a possibly committed edit.
+            // 编辑器可能已卸载；此次编辑也可能已经提交，因此不能重试。
           }
         })();
     """.trimIndent()
