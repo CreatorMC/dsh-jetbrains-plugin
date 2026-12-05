@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DshReferenceInsertionTest {
-    private val reference = "@\"src/My File.kt\" (lines 2-4) "
+    private val reference = "@\"src/My File.kt\":2-4 "
     private val events = mutableListOf<String>()
     private val surface = FakeSurface { events += "insert:$it" }
     private var copyEnabled = false

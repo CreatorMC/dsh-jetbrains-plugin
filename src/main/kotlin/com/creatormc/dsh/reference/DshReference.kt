@@ -37,10 +37,8 @@ internal object DshReferenceFormatter {
         }
         val quoted = path.any(Char::isWhitespace)
         val mention = if (quoted) "@\"$path\"" else "@$path"
-        val rangeHint = reference.lines?.let { lines ->
-            " (lines ${lines.start}-${lines.endInclusive})"
-        }.orEmpty()
-        return "$mention$rangeHint "
+        val rangeSuffix = reference.lines?.let { ":${it.start}-${it.endInclusive}" }.orEmpty()
+        return "$mention$rangeSuffix "
     }
 }
 

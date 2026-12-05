@@ -14,10 +14,11 @@ class DshReferenceTest {
     }
 
     @Test
-    fun formatsLineRangesAsHintsWithoutChangingPathSemantics() {
-        assertEquals("@src/Main.kt (lines 3-3) ", format("src/Main.kt", lines = LineRange(3)))
-        assertEquals("@src/Main.kt (lines 3-5) ", format("src/Main.kt", lines = LineRange(3, 5)))
-        assertEquals("@\"src/my file.kt\" (lines 2-2) ", format("src/my file.kt", lines = LineRange(2)))
+    fun appendsInclusiveLineRangeDirectlyAfterThePath() {
+        val path = "src/main/kotlin/com/creatormc/dsh/settings/DshBundle.kt"
+        assertEquals("@$path:100-109 ", format(path, lines = LineRange(100, 109)))
+        assertEquals("@src/Main.kt:3-3 ", format("src/Main.kt", lines = LineRange(3)))
+        assertEquals("@\"src/my file.kt\":2-4 ", format("src/my file.kt", lines = LineRange(2, 4)))
         assertNull(format("src", DshReference.Kind.DIRECTORY, LineRange(1)))
     }
 
