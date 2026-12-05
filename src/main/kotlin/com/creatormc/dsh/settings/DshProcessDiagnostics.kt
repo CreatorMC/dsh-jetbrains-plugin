@@ -1,6 +1,6 @@
 package com.creatormc.dsh.settings
 
-/** Keeps a bounded tail of process output so early startup failures remain diagnosable. */
+/** 只保留进程输出的最后若干字符，便于排查启动初期的故障。 */
 internal class DshProcessOutputTail(private val maxCharacters: Int = DEFAULT_MAX_CHARACTERS) {
     private val contents = StringBuilder()
 
@@ -39,7 +39,7 @@ internal object DshProcessDiagnostics {
         )
     }
 
-    /** JLabel renders Swing's lightweight HTML, keeping multiline diagnostics readable in the tool window. */
+    /** JLabel 支持 Swing 的轻量 HTML，可在工具窗口中分行显示诊断信息。 */
     fun exitHtmlMessage(exitCode: Int, rawOutput: String): String {
         val output = cleanOutput(rawOutput).ifEmpty { DshBundle.message("process.error.no.output") }
         val escapedOutput = output

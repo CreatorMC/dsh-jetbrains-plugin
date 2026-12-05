@@ -1,9 +1,13 @@
 package com.creatormc.dsh.settings
 
+import com.intellij.openapi.util.SystemInfoRt
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.InvalidPathException
+import java.nio.file.Path
 
 object DshSettingsValidator {
-    fun validate(state: DshSettingsState): String? {
+    fun validate(state: DshSettingsState, checkHomeDirectory: Boolean = true): String? {
         val portText = state.port.trim()
         if (portText.isNotEmpty()) {
             val port = portText.toIntOrNull()
@@ -12,53 +16,38 @@ object DshSettingsValidator {
             }
         }
 
-        val home = resolveDshHome(state.dshHome)
-        if (home.isBlank()) return DshBundle.message("settings.error.home.empty")
-        val homeFile = File(home)
-        val homeIsWindowsDrivePath = Regex("^[A-Za-z]:[\\\\/].+").matches(home)
-        if (homeFile.exists() && !homeFile.isDirectory) {
-            return DshBundle.message("settings.error.home.directory")
+        if (state.dshHome.isBlank()) return null
+        val home = try {
+            resolveDshHome(state.dshHome)
+        } catch (_: InvalidPathException) {
+            return DshBundle.message("settings.error.home.path")
         }
-        if (homeFile.isAbsolute.not() && !homeIsWindowsDrivePath) {
-            return DshBundle.message("settings.error.home.absolute")
+        if (checkHomeDirectory && Files.exists(home) && !Files.isDirectory(home)) {
+            return DshBundle.message("settings.error.home.directory")
         }
         return null
     }
 
     private fun currentUserHome(): String =
-        if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
-            System.getenv("USERPROFILE")?.takeIf { it.isNotBlank() } ?: System.getProperty("user.home")
-        } else {
-            System.getProperty("user.home")
-        }
+        System.getenv(if (SystemInfoRt.isWindows) "USERPROFILE" else "HOME")?.takeIf { it.isNotBlank() }
+            ?: System.getProperty("user.home")
 
-    fun resolveDshHome(value: String, userHome: String = currentUserHome()): String {
+    internal fun resolveDshHome(value: String, userHome: String = currentUserHome()): Path {
         val cleaned = value.trim()
-        val expanded = cleaned
-            .replace("\$USER_HOME\$", userHome)
-            .replace("%USERPROFILE%", userHome, ignoreCase = true)
-            .replace("\$HOME", userHome)
-        val normalizedInput = if (Regex("^[A-Za-z]:[\\\\/].+").matches(expanded)) {
-            expanded.replace('/', '\\')
-        } else expanded
-        return File(normalizedInput).toPath().toAbsolutePath().normalize().toString()
+        val expanded = when {
+            cleaned == "~" -> userHome
+            cleaned.startsWith("~/") || cleaned.startsWith("~\\") -> userHome + File.separator + cleaned.substring(2)
+            else -> cleaned
+                .replace("\$USER_HOME\$", userHome)
+                .replace("%USERPROFILE%", userHome, ignoreCase = true)
+                .replace("\$HOME", userHome)
+        }
+        return Path.of(expanded).toAbsolutePath().normalize()
     }
 
     fun portArgument(value: String): String = value.trim().ifEmpty { "0" }
 
-    /** CLI arguments forwarded to the configured command script. */
-    fun commandArguments(state: DshSettingsState): List<String> = listOf(
-        "web",
-        "--port",
-        portArgument(state.port),
-        "--no-open",
-    )
-
-    fun commandInterpreterArguments(state: DshSettingsState): List<String> = listOf(
-        "/d", "/s", "/c", "call", state.dshExecutablePath.trim(),
-    ) + commandArguments(state)
-
-    fun commandEnvironment(state: DshSettingsState, userHome: String = currentUserHome()): Map<String, String> = mapOf(
-        "DSH_HOME" to resolveDshHome(state.dshHome, userHome),
-    )
+    /** 设置留空时不覆盖 DSH_HOME，由 DSH 使用继承的值或当前平台的默认值。 */
+    internal fun commandEnvironment(state: DshSettingsState): Map<String, String> =
+        if (state.dshHome.isBlank()) emptyMap() else mapOf("DSH_HOME" to resolveDshHome(state.dshHome).toString())
 }

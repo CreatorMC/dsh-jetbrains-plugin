@@ -1,87 +1,132 @@
 package com.creatormc.dsh.settings
 
-import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
+import com.creatormc.dsh.ui.DshToolWindowFactory
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.options.Configurable
-import com.intellij.openapi.ui.TextFieldWithBrowseButton
-import com.intellij.ui.components.JBCheckBox
-import com.intellij.ui.components.JBTextField
-import com.intellij.util.ui.FormBuilder
-import java.awt.BorderLayout
-import java.awt.Dimension
+import com.intellij.openapi.options.ConfigurationException
+import com.intellij.openapi.progress.ProgressIndicator
+import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.progress.Task
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.wm.ToolWindowManager
 import javax.swing.JComponent
-import javax.swing.JPanel
 
-class DshSettingsConfigurable : Configurable {
-    private val executableField = TextFieldWithBrowseButton()
-    private val portField = JBTextField()
-    private val homeField = TextFieldWithBrowseButton()
-    private val autoStartCheckBox = JBCheckBox()
-    private var component: JPanel? = null
+/** 各项目共享设置，但手动操作只对打开设置页的项目生效。 */
+class DshSettingsConfigurable(private val project: Project) : Configurable {
+    private val settings get() = DshSettingsService.getInstance()
+    private val controller: DshSessionController?
+        get() = if (project.isDefault || project.isDisposed) null
+        else project.getService(DshProjectSessionService::class.java).controller
+    private var form: DshSettingsForm? = null
+    private var subscription: Disposable? = null
 
     override fun getDisplayName(): String = DshBundle.message("settings.name")
 
     override fun createComponent(): JComponent {
-        autoStartCheckBox.text = DshBundle.message("settings.auto.start")
-        executableField.toolTipText = DshBundle.message("settings.executable.tooltip")
-        executableField.addBrowseFolderListener(
-            DshBundle.message("settings.executable.chooser.title"),
-            DshBundle.message("settings.executable.chooser.description"),
-            null,
-            FileChooserDescriptorFactory.createSingleFileDescriptor().withTitle(DshBundle.message("settings.executable.chooser.title")),
-        )
-
-        portField.emptyText.text = DshBundle.message("settings.port.empty")
-        portField.columns = 12
-
-        homeField.toolTipText = DshBundle.message("settings.home.tooltip", DshSettingsState.DEFAULT_DSH_HOME)
-        homeField.addBrowseFolderListener(
-            DshBundle.message("settings.home.chooser.title"),
-            DshBundle.message("settings.home.chooser.description"),
-            null,
-            FileChooserDescriptorFactory.createSingleFolderDescriptor().withTitle(DshBundle.message("settings.home.chooser.title")),
-        )
-
-        val form = FormBuilder.createFormBuilder()
-            .addLabeledComponent(DshBundle.message("settings.executable.label"), executableField, 1, false)
-            .addLabeledComponent(DshBundle.message("settings.port.label"), portField, 1, false)
-            .addLabeledComponent(DshBundle.message("settings.home.label"), homeField, 1, false)
-            .addComponent(autoStartCheckBox)
-            .panel
-        form.preferredSize = Dimension(660, form.preferredSize.height)
-        component = JPanel(BorderLayout()).also { it.add(form, BorderLayout.NORTH) }
-        reset()
-        return component!!
+        form?.let { return it.panel }
+        val session = controller
+        val view = DshSettingsForm(project, session != null, ::performAction)
+        form = view
+        view.reset(settings.settings())
+        subscription = session?.subscribe(view::render)
+        return view.panel
     }
 
     override fun isModified(): Boolean {
-        val saved = DshSettingsService.getInstance().settings()
-        return executableField.text != saved.dshExecutablePath ||
-            portField.text != saved.port ||
-            homeField.text != saved.dshHome ||
-            autoStartCheckBox.isSelected != saved.autoStartOnProjectOpen
-    }
-
-    override fun apply() {
-        DshSettingsService.getInstance().loadState(readForm())
-        DshProjectProcessService.restartForOpenProjects()
+        val view = form ?: return false
+        val saved = settings.settings()
+        return view.readSettings(saved) != saved || view.editedRemoteText() != null
     }
 
     override fun reset() {
-        val state = DshSettingsService.getInstance().settings()
-        executableField.text = state.dshExecutablePath
-        portField.text = state.port
-        homeField.text = state.dshHome
-        autoStartCheckBox.isSelected = state.autoStartOnProjectOpen
+        form?.let { view ->
+            view.reset(settings.settings())
+            controller?.let { view.render(it.status) }
+        }
+    }
+
+    override fun apply() {
+        val view = form ?: return
+        val service = settings
+        val previous = service.settings()
+        val draft = view.readSettings(previous)
+        if (draft.connectionMode == DshConnectionMode.LOCAL) {
+            DshSettingsValidator.validate(draft, checkHomeDirectory = false)?.let { throw ConfigurationException(it) }
+        }
+        val edited = view.editedRemoteText()
+        val address = edited?.takeUnless(String::isBlank)?.let {
+            DshRemoteAddress.parse(it) ?: throw ConfigurationException(DshBundle.message("settings.error.remote.url"))
+        }
+        if (edited != null) {
+            try {
+                if (previous.remoteAddressHasPrivateSuffix || address?.privateSuffix != null) {
+                    // Password Safe 可能访问系统钥匙串；在 EDT 外完成凭据读写，成功后再应用设置，以免只保存一部分。
+                    ProgressManager.getInstance().run(object : Task.WithResult<Unit, DshRemoteAddressStorageException>(
+                        project, DshBundle.message("settings.remote.saving"), false,
+                    ) {
+                        override fun compute(indicator: ProgressIndicator) = service.saveRemoteAddress(draft, address)
+                    })
+                } else {
+                    service.saveRemoteAddress(draft, address)
+                }
+            } catch (_: DshRemoteAddressStorageException) {
+                throw ConfigurationException(DshBundle.message("settings.error.remote.save"))
+            }
+        }
+        if (draft != previous) {
+            service.loadState(draft)
+            DshProjectSessionService.notifySettingsChanged(service.settings(), address)
+        }
+        reset()
     }
 
     override fun disposeUIResources() {
-        component = null
+        subscription?.dispose()
+        subscription = null
+        form = null
     }
 
-    private fun readForm() = DshSettingsState().also {
-        it.dshExecutablePath = executableField.text.trim()
-        it.port = portField.text.trim()
-        it.dshHome = homeField.text.trim().ifEmpty { DshSettingsState.DEFAULT_DSH_HOME }
-        it.autoStartOnProjectOpen = autoStartCheckBox.isSelected
+    private fun performAction(mode: DshConnectionMode) {
+        val view = form ?: return
+        val session = controller ?: return
+        if (session.status.activeMode() == mode) {
+            session.stop()
+            return
+        }
+
+        val draft = view.readSettings(settings.settings())
+        if (draft.connectionMode != mode) return
+        val explicitAddress = if (mode == DshConnectionMode.REMOTE) {
+            val edited = view.editedRemoteText()
+            if ((edited ?: draft.remoteAddress).isBlank()) {
+                view.showError(mode, DshBundle.message("settings.error.remote.empty"))
+                return
+            }
+            edited?.let(DshRemoteAddress::parse).also {
+                if (edited != null && it == null) {
+                    view.showError(mode, DshBundle.message("settings.error.remote.url"))
+                    return
+                }
+            }
+        } else {
+            val error = if (draft.dshExecutablePath.isBlank()) DshBundle.message("process.error.command.path")
+                else DshSettingsValidator.validate(draft, checkHomeDirectory = false)
+            if (error != null) {
+                view.showError(mode, error)
+                return
+            }
+            null
+        }
+
+        val manager = ToolWindowManager.getInstance(project)
+        // 先登记手动会话，再显示工具窗口，避免窗口首次显示时触发自动启动或连接。
+        session.startManually(draft, explicitAddress)
+        val window = manager.getToolWindow(DshToolWindowFactory.ID)
+        if (window != null) window.show()
+        else manager.invokeLater {
+            if (!project.isDisposed && session.status.activeMode() == mode) {
+                manager.getToolWindow(DshToolWindowFactory.ID)?.show()
+            }
+        }
     }
 }

@@ -1,5 +1,7 @@
 package com.creatormc.dsh.ui
 
+import com.creatormc.dsh.settings.DshBundle
+import com.creatormc.dsh.settings.DshConnectionMode
 import javax.swing.JButton
 import javax.swing.JLabel
 import org.junit.Assert.assertEquals
@@ -10,7 +12,7 @@ class MissingSettingsPanelTest {
     @Test
     fun panelShowsPromptAndButtonInvokesSettingsAction() {
         var opened = false
-        val panel = MissingSettingsPanel.create { opened = true }
+        val panel = MissingSettingsPanel.create(DshConnectionMode.LOCAL) { opened = true }
         val content = panel.components.single() as javax.swing.JPanel
         val labels = content.components.filterIsInstance<JLabel>()
         val button = content.components.filterIsInstance<JButton>().single()
@@ -23,5 +25,13 @@ class MissingSettingsPanelTest {
         button.doClick()
 
         assertTrue(opened)
+    }
+
+    @Test
+    fun remoteModePromptsForTheWebAddress() {
+        val panel = MissingSettingsPanel.create(DshConnectionMode.REMOTE) {}
+        val content = panel.components.single() as javax.swing.JPanel
+        assertEquals(DshBundle.message("toolwindow.status.missing.remote.description"),
+            content.components.filterIsInstance<JLabel>()[1].text)
     }
 }

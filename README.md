@@ -1,117 +1,65 @@
-# IntelliJ Platform Plugin Template
+# DSH — 在 JetBrains IDE 中使用 DeepSeek Harness
 
-[![Twitter Follow](https://img.shields.io/badge/follow-%40JBPlatform-1DA1F2?logo=twitter)](https://twitter.com/JBPlatform)
-[![Developers Forum](https://img.shields.io/badge/JetBrains%20Platform-Join-blue)][jb:forum]
+[简体中文](README.md) | [English](README.en.md)
 
-## Plugin template structure
+在 IDE 的工具窗口中打开 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH），并通过右键菜单尝试将项目文件、目录和代码选区的路径引用加入草稿。本插件由 CreatorMC 维护，既可以启动本机已有的 DSH 命令，也可以连接正在运行的 DSH Web 服务；**不捆绑或安装 DSH 服务**。
 
-A generated project contains the following content structure:
+## 开发初衷
 
+写 DSH 草稿时，我希望直接引用正在看的文件或选中的几行，不必手动填写路径和行号；本地启动时也希望自己选择 `DSH_HOME`。因此做了这个轻量的 IDE 集成。
+
+## 主要功能
+
+- **本地或远程使用：**在右侧 **DeepSeek Harness** 工具窗口打开本地 DSH Web 界面，或连接已有服务。可以在工具窗口首次显示时自动启动／连接，也可以手动操作。
+- **草稿引用：**在编辑器或 Project 项目视图的右键菜单中引用项目内的文件、文件夹或编辑器选区。例如 `@src/Main.kt:12-18`；行号从 1 开始，包含首尾行。插件尝试向当前 DSH 草稿插入引用文本，**不会粘贴源码或替你发送消息**。
+- **工具窗口快捷操作：**通过 **⋮** 菜单打开当前入口的系统浏览器页面或插件设置；也可以在 **⋮ → 标题栏按钮** 中分别固定这两个按钮。打开浏览器操作仅在当前会话有入口地址时可用。
+
+引用菜单仅适用于项目目录内的本地文件；代码片段引用需要可编辑文件中的非空单光标选区。草稿插入依赖可用的内嵌浏览器和当前页面的可编辑草稿，不能保证每次都成功。设置中可选“添加引用时同时复制到系统剪贴板”（默认关闭）；启用后，即使草稿未插入成功，也可能复制引用文本。
+
+## 安装与要求
+
+- 使用内嵌网页需要 IDE 运行环境支持 JCEF。插件声明的最低 IDE 构建号为 `252.25557`；默认开发及测试目标为 IntelliJ IDEA `2025.3.6.2`，不代表所有 JetBrains IDE、系统和 JCEF 组合都已验证。
+- 本地模式须先自行准备 [DSH](https://github.com/deepseek-ai/deepseek-harness) 命令；远程模式须有可访问的 DSH Web 服务。插件不附带或自动安装 DSH。
+- 从源码安装：使用 JDK 21 按下方“开发与构建”生成 ZIP，在 IDE 中选择 **设置 → 插件 → ⚙ → 从磁盘安装插件…**，选取 `build/distributions/DSHJetbrainsPlugin-0.1.0.zip`，**不要解压**。JDK 21 是源码构建要求，不是要求每位使用者额外安装 JDK。
+
+## 快速开始
+
+1. 打开 **设置 → 工具 → DeepSeek Harness**，选择一种连接方式：
+   - **本地启动：**填写或选择 DSH 命令路径。Windows 可使用 `.cmd` 启动脚本；macOS／Linux 可使用可执行文件或可执行脚本，而不是整行 shell 命令。启动端口留空时自动选择可用端口。
+   - **远程连接：**填写正在运行的 DSH Web 服务的完整 HTTP(S) 地址；在不可信网络上建议使用 HTTPS。
+2. 应用设置，打开右侧 **DeepSeek Harness** 工具窗口。默认在工具窗口首次实际显示时启动或连接，**不会仅因打开项目就启动**。关闭自动启动后，可在设置页点击 **启动**或**连接**。缺少必要配置时，工具窗口会提供设置入口。
+3. 在 Project 项目视图或编辑器中右键单击符合条件的文件／目录／选区，选择“添加…引用至 DSH 草稿”。引用使用项目相对路径；目录以 `/` 结尾，路径含空格时加引号，选区附带 `:起始行-结束行`。如草稿未出现引用，请检查工具窗口中的浏览器和页面草稿是否可用。
+
+本地启动的 **DSH_HOME 目录**留空时，插件继承 IDE 进程的 `DSH_HOME`；该变量未设置或为空时，由 DSH 自行采用其默认目录 `~/.dsh`。填写或选择目录则覆盖继承值。
+
+## 远程地址与隐私
+
+远程地址须为具有有效主机的 HTTP(S) URL，不能包含内嵌用户名或密码。设置页的 **连接**可在当前项目试用尚未保存的输入；点击**应用**才保存为同一 IDE 下各项目共享的设置。
+
+保存地址时，协议、主机、端口和路径写入普通设置；查询串与片段（如 `?token=…#chat`）保存到 IDE 的 Password Safe，重新打开设置时不回显。**请勿把令牌放在路径中。** 如果私密部分无法保存或读取，插件会报错或要求重新输入完整地址，不会改用明文保存或以缺失后缀的地址继续连接。内嵌浏览器需要加载完整地址；主动点击“在浏览器中打开”才会把完整入口交给系统浏览器。断开远程连接只关闭当前项目的插件会话，不会停止远程服务或清除已保存地址。
+
+## 中文输入说明
+
+插件会尝试为内嵌 JCEF 浏览器启用输入法适配，但仅在离屏浏览器使用受支持的 JetBrains 输入法监听器时接管；原生窗口输入或无法安全接管的组件保持原有行为。在适用的环境中，从 IDE 插入引用后直接输入中文，首字应接在引用之后；若先主动选中草稿文字，输入应只替换选中内容。这不代表所有 IDE、系统或输入法组合均已验证。
+
+## 开发与构建
+
+需要 JDK 21 和仓库自带的 Gradle Wrapper。在 macOS／Linux 运行：
+
+```sh
+sh ./gradlew test buildPlugin
+# 启动带插件的开发 IDE：sh ./gradlew runIde
 ```
-.
-├── .run/                   Predefined Run/Debug Configurations
-├── build/                  Output build directory
-├── gradle
-│   ├── wrapper/            Gradle Wrapper
-├── src                     Plugin sources
-│   ├── main
-│   │   ├── kotlin/         Kotlin production sources
-│   │   └── resources/      Resources - plugin.xml, icons, messages
-├── .gitignore              Git ignoring rules
-├── build.gradle.kts        Gradle build configuration
-├── gradle.properties       Gradle configuration properties
-├── gradlew                 *nix Gradle Wrapper script
-├── gradlew.bat             Windows Gradle Wrapper script
-├── README.md               README
-└── settings.gradle.kts     Gradle project settings
+
+在 Windows PowerShell 运行：
+
+```powershell
+.\gradlew.bat test buildPlugin
+# 启动带插件的开发 IDE：.\gradlew.bat runIde
 ```
 
-In addition to the configuration files, the most crucial part is the `src` directory, which contains our implementation
-and the manifest for our plugin – [plugin.xml][file:plugin.xml].
+以上命令构建并运行测试；它们不等于在所有 JetBrains IDE 中完成实际使用验证。
 
-> [!NOTE]
-> To use Java in your plugin, create the `/src/main/java` directory.
+## 许可
 
-## Plugin configuration file
-
-The plugin configuration file is a [plugin.xml][file:plugin.xml] file located in the `src/main/resources/META-INF`
-directory.
-It provides general information about the plugin, its dependencies, extensions, and listeners.
-
-You can read more about this file in the [Plugin Configuration File][docs:plugin.xml] section of our documentation.
-
-If you're still not quite sure what this is all about, read our
-introduction: [What is the IntelliJ Platform?][docs:intro]
-
-$H$H Predefined Run/Debug configurations
-
-Within the default project structure, there is a `.run` directory provided containing predefined *Run/Debug
-configurations* that expose corresponding Gradle tasks:
-
-| Configuration name | Description                                                                                                                                                                         |
-|--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Run Plugin         | Runs [`:runIde`][gh:intellij-platform-gradle-plugin-runIde] IntelliJ Platform Gradle Plugin task. Use the *Debug* icon for plugin debugging.                                        |
-| Run Tests          | Runs [`:test`][gradle:lifecycle-tasks] Gradle task.                                                                                                                                 |
-| Run Verifications  | Runs [`:verifyPlugin`][gh:intellij-platform-gradle-plugin-verifyPlugin] IntelliJ Platform Gradle Plugin task to check the plugin compatibility against the specified IntelliJ IDEs. |
-
-> [!NOTE]
-> You can find the logs from the running task in the `idea.log` tab.
-
-## Publishing the plugin
-
-> [!TIP]
-> Make sure to follow all guidelines listed in [Publishing a Plugin][docs:publishing] to follow all recommended and
-> required steps.
-
-Releasing a plugin to [JetBrains Marketplace](https://plugins.jetbrains.com) is a straightforward operation that uses
-the `publishPlugin` Gradle task provided by
-the [intellij-platform-gradle-plugin][gh:intellij-platform-gradle-plugin-docs].
-
-You can also upload the plugin to the [JetBrains Plugin Repository](https://plugins.jetbrains.com/plugin/upload)
-manually via UI.
-
-## Useful links
-
-- [IntelliJ Platform SDK Plugin SDK][docs]
-- [IntelliJ Platform Gradle Plugin Documentation][gh:intellij-platform-gradle-plugin-docs]
-- [IntelliJ Platform Explorer][jb:ipe]
-- [JetBrains Marketplace Quality Guidelines][jb:quality-guidelines]
-- [IntelliJ Platform UI Guidelines][jb:ui-guidelines]
-- [JetBrains Marketplace Paid Plugins][jb:paid-plugins]
-- [IntelliJ SDK Code Samples][gh:code-samples]
-
-[docs]: https://plugins.jetbrains.com/docs/intellij
-
-[docs:intro]: https://plugins.jetbrains.com/docs/intellij/intellij-platform.html?from=IJPluginTemplate
-
-[docs:plugin.xml]: https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html?from=IJPluginTemplate
-
-[docs:publishing]: https://plugins.jetbrains.com/docs/intellij/publishing-plugin.html?from=IJPluginTemplate
-
-[file:plugin.xml]: ./src/main/resources/META-INF/plugin.xml
-
-[gh:code-samples]: https://github.com/JetBrains/intellij-sdk-code-samples
-
-[gh:intellij-platform-gradle-plugin]: https://github.com/JetBrains/intellij-platform-gradle-plugin
-
-[gh:intellij-platform-gradle-plugin-docs]: https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin.html
-
-[gh:intellij-platform-gradle-plugin-runIde]: https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin-tasks.html#runIde
-
-[gh:intellij-platform-gradle-plugin-verifyPlugin]: https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin-tasks.html#verifyPlugin
-
-[gradle:lifecycle-tasks]: https://docs.gradle.org/current/userguide/java_plugin.html#lifecycle_tasks
-
-[jb:github]: https://github.com/JetBrains/.github/blob/main/profile/README.md
-
-[jb:forum]: https://platform.jetbrains.com/
-
-[jb:quality-guidelines]: https://plugins.jetbrains.com/docs/marketplace/quality-guidelines.html
-
-[jb:paid-plugins]: https://plugins.jetbrains.com/docs/marketplace/paid-plugins-marketplace.html
-
-[jb:quality-guidelines]: https://plugins.jetbrains.com/docs/marketplace/quality-guidelines.html
-
-[jb:ipe]: https://jb.gg/ipe
-
-[jb:ui-guidelines]: https://jetbrains.github.io/ui
+本项目基于 [MIT License](LICENSE) 开源。

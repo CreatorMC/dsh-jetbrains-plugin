@@ -1,12 +1,12 @@
 package com.creatormc.dsh.integration
 
 /**
- * Extension seam for a future project-scoped DSH transport.
+ * 为后续实现项目级 DSH 传输层预留的接口。
  *
- * This session only defines the IDE- and browser-independent contract. No local
- * network connection is initiated and no editor content is transmitted yet.
+ * 目前只定义不依赖 IDE 或浏览器的接口约定。
+ * 不建立本地网络连接，也不传输编辑器内容。
  */
 interface DshRequestClient {
-    /** Explicitly submit editor context; implementations must not send content implicitly. */
+    /** 显式提交编辑器上下文；实现方不得在用户未主动提交时发送内容。 */
     suspend fun send(context: EditorContextPayload)
 }

@@ -1,18 +1,22 @@
 package com.creatormc.dsh.ui
 
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.util.Disposer
+import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBPanel
 import java.net.URI
-import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.SwingConstants
+import javax.swing.SwingUtilities
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BrowserSurfaceContractTest {
     private fun fakeSurface() = object : BrowserSurface {
         override val component = JPanel()
-        override fun navigate(uri: URI) = Unit
+        override fun navigate(uri: URI, onResult: ((BrowserLoadResult) -> Unit)?) = Unit
         override fun dispose() = Unit
     }
 
@@ -68,15 +72,51 @@ class BrowserSurfaceContractTest {
     }
 
     @Test
+    fun swingFallbackDoesNotSupportDraftInsertion() {
+        SwingUtilities.invokeAndWait {
+            val lifetime = Disposer.newDisposable()
+            try {
+                val surface = SwingFallbackBrowserSurfaceFactory.create(lifetime)
+                assertFalse(surface.supportsDraftInsertion)
+                surface.tryInsertDraftText("@src/main.kt ")
+            } finally {
+                Disposer.dispose(lifetime)
+            }
+        }
+    }
+
+    @Test
     fun swingFallbackIsSafeWithoutJcef() {
-        val surface = SwingFallbackBrowserSurfaceFactory.create(Disposable {})
-        assertTrue(surface.component is JPanel)
-        val panel = surface.component as JPanel
-        val label = panel.components.single() as JLabel
-        assertEquals(SwingFallbackBrowserSurfaceFactory.MESSAGE, label.text)
-        assertEquals(SwingConstants.CENTER, label.horizontalAlignment)
-        surface.navigate(URI("http://127.0.0.1:8080"))
-        surface.dispose()
+        SwingUtilities.invokeAndWait {
+            val lifetime = Disposer.newDisposable()
+            try {
+                val surface = SwingFallbackBrowserSurfaceFactory.create(lifetime)
+                val panel = surface.component as JBPanel<*>
+                val label = panel.components.single() as JBLabel
+                assertEquals(SwingFallbackBrowserSurfaceFactory.MESSAGE, label.text)
+                assertEquals(SwingConstants.CENTER, label.horizontalAlignment)
+
+                val results = mutableListOf<BrowserLoadResult>()
+                val uri = URI("https://example.invalid/harness")
+                surface.navigate(uri, results::add)
+                surface.navigate(uri, results::add)
+                assertEquals(listOf(BrowserLoadResult.Unavailable), results)
+            } finally {
+                Disposer.dispose(lifetime)
+            }
+        }
+    }
+
+    @Test
+    fun fallbackDoesNotReportAfterParentDisposal() {
+        SwingUtilities.invokeAndWait {
+            val lifetime = Disposer.newDisposable()
+            val surface = SwingFallbackBrowserSurfaceFactory.create(lifetime)
+            Disposer.dispose(lifetime)
+            surface.navigate(URI("https://example.invalid/harness")) {
+                throw AssertionError("A disposed surface must not report a result")
+            }
+        }
     }
 
     @Test
@@ -85,7 +125,7 @@ class BrowserSurfaceContractTest {
         var disposed = false
         val fake = object : BrowserSurface {
             override val component = JPanel()
-            override fun navigate(uri: URI) {
+            override fun navigate(uri: URI, onResult: ((BrowserLoadResult) -> Unit)?) {
                 navigatedTo = uri
             }
             override fun dispose() {

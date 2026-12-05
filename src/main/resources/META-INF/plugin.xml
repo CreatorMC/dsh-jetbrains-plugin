@@ -1,20 +1,59 @@
-<!-- Plugin Configuration File: https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html -->
-<idea-plugin>
-    <!-- Unique identifier of the plugin. It should be FQN, cannot be changed between the plugin versions. -->
+<idea-plugin url="https://github.com/CreatorMC/dsh-jetbrains-plugin">
     <id>com.creatormc.DSHJetbrainsPlugin</id>
+    <name>DSH</name>
+    <vendor url="https://github.com/CreatorMC">CreatorMC</vendor>
 
-    <!-- Public plugin name should be written in Title Case.
-         Guidelines: https://plugins.jetbrains.com/docs/marketplace/best-practices-for-listing.html#plugin-name -->
-    <name>DSHJetbrainsPlugin</name>
-
-    <!-- A displayed Vendor name or Organization ID displayed on the Plugins Page. -->
-    <vendor url="https://www.yourcompany.com">YourCompany</vendor>
-
-    <!-- Description of the plugin displayed on the Plugin Page and IDE Plugin Manager.
-         Guidelines: https://plugins.jetbrains.com/docs/marketplace/best-practices-for-listing.html#plugin-description -->
     <description><![CDATA[
-        Enter short description for your plugin here.<br>
-        <em>most HTML tags may be used</em>
+        <h2>English</h2>
+        <p>Open DeepSeek Harness beside your code. Use a locally installed DSH command or connect to a running DSH server; the plugin does not bundle the service.</p>
+        <p><b>Why I built this plugin:</b> When writing a DSH draft, I wanted to reference the file I was working on or a few selected lines without copying paths and line numbers by hand. I also wanted to choose my <code>DSH_HOME</code> directory when running DSH locally. I couldn’t find a lightweight JetBrains integration that made both easy, so I built this one.</p>
+
+        <h3>Key features</h3>
+        <ul>
+            <li><b>Local or remote:</b> Start and stop a local DSH process from the IDE, or use the Web interface of a server you already run.</li>
+            <li><b>Project references:</b> Right-click a file, folder, or editor selection to add a reference such as <code>@src/Main.kt:12-18</code> to your draft. The action inserts a project-relative path and, for a selection, its line range. It does not paste the source text or send the message.</li>
+        </ul>
+
+        <h3>Getting started</h3>
+        <ol>
+            <li>Open <b>Settings → Tools → DeepSeek Harness</b>. Choose a local DSH command or enter the Web address of a remote server you trust.</li>
+            <li>Apply the settings and open the <b>DeepSeek Harness</b> tool window. By default it starts or connects when first shown. Turn off automatic startup to use <b>Start</b> or <b>Connect</b> manually instead.</li>
+        </ol>
+
+        <h3>How remote links are handled</h3>
+        <p><b>Connect</b> lets you try an address in this project without saving it. <b>Apply</b> saves the address for use across projects in this IDE.</p>
+        <ul>
+            <li><b>Accepted links:</b> Use HTTP or HTTPS with a valid host and no embedded username or password. A port is optional; if specified, it must be 1–65535. Use HTTPS on untrusted networks.</li>
+            <li><b>Saved links:</b> For <code>https://dsh.example/team/?token=…#chat</code>, only <code>https://dsh.example/team/</code> appears in settings XML. The query and fragment are stored in the IDE’s Password Safe, tied to that address and hidden when you reopen settings. Keep secrets out of the path itself.</li>
+            <li><b>Credential errors:</b> If Password Safe cannot save the private part, the plugin reports an error rather than writing it to XML. If it cannot read the saved credential, it asks for the full URL instead of connecting without it. To remove the saved credential, clear the address and apply.</li>
+            <li><b>Opening and disconnecting:</b> The embedded browser loads the full link; the plugin’s connection errors do not display it. Only <b>Open in Browser</b> passes the full entry link to your system browser. <b>Disconnect</b> closes this project’s view without stopping the server or erasing the saved address.</li>
+        </ul>
+
+        <hr/>
+        <h2>中文</h2>
+        <p>在代码旁边打开 DeepSeek Harness。你可以启动本机已安装的 DSH 命令，也可以连接正在运行的 DSH 服务；插件不内置服务端。</p>
+        <p><b>开发初衷：</b>写 DSH 草稿时，我想直接引用正在看的文件或刚选中的几行代码，不用手动填路径和行号。本地启动 DSH 时，我也想自己选 <code>DSH_HOME</code> 目录。在现有的 JetBrains 插件里，我没找到一款既能满足这两个需求、用起来又轻便的，就按自己的习惯写了这一款。</p>
+
+        <h3>主要功能</h3>
+        <ul>
+            <li><b>本地或远程：</b>在 IDE 内启动、停止本机 DSH 进程，或打开已有远程服务的网页界面。</li>
+            <li><b>项目引用：</b>右键点击文件、目录或编辑器选区，可将 <code>@src/Main.kt:12-18</code> 这样的引用加入草稿。插入的是项目相对路径；有选区时会附上行号范围。这个操作不会粘贴源码，也不会发送消息。</li>
+        </ul>
+
+        <h3>快速开始</h3>
+        <ol>
+            <li>打开<b>设置 → 工具 → DeepSeek Harness</b>，选择本机的 DSH 命令，或输入你信任的远程服务的网页地址。</li>
+            <li>应用设置，然后打开 <b>DeepSeek Harness</b> 工具窗口。默认在窗口首次显示时启动或连接；关闭自动启动后，可在设置中手动点击<b>启动</b>或<b>连接</b>。</li>
+        </ol>
+
+        <h3>远程链接如何处理</h3>
+        <p>点击<b>连接</b>可在当前项目试用刚输入的地址，不会保存这次编辑。点击<b>应用</b>才会保存地址，供同一 IDE 的项目共用。</p>
+        <ul>
+            <li><b>可以填什么：</b>请输入含有效主机的 HTTP 或 HTTPS 地址，不可内嵌用户名或密码。端口可省略；填写时须为 1–65535。在不受信任的网络上请使用 HTTPS。</li>
+            <li><b>哪些部分会保存：</b>以 <code>https://dsh.example/team/?token=…#chat</code> 为例，插件的普通设置 XML 中只会出现 <code>https://dsh.example/team/</code>。查询参数和片段存入 IDE 凭据库（Password Safe），与该地址绑定；重新打开设置时不会回显。路径本身不受这项保护，请勿把令牌放在路径里。</li>
+            <li><b>凭据不可用时：</b>保存失败会提示错误，不会改用 XML 存放私密部分。连接时若无法恢复已保存链接的私密部分，插件会请你重新输入完整地址，不会去掉它继续连接。清空地址并应用设置，可移除对应的已存凭据。</li>
+            <li><b>连接和断开：</b>内嵌浏览器会打开完整链接，插件的远程连接错误提示不会回显它。只有点击<b>在浏览器中打开</b>，才会把入口链接交给系统浏览器。<b>断开连接</b>只关闭当前项目的连接视图，不会停止远程服务，也不会清除已保存的地址。</li>
+        </ul>
     ]]></description>
 
     <!-- Product and plugin compatibility requirements.
@@ -28,14 +67,39 @@
         <toolWindow id="MyToolWindow"
                     anchor="right"
                     factoryClass="com.creatormc.dsh.ui.DshToolWindowFactory"
-                    icon="AllIcons.Toolwindows.ToolWindowPalette"/>
+                    icon="/icons/dshRefer.svg"/>
         <applicationService serviceImplementation="com.creatormc.dsh.settings.DshSettingsService"/>
         <projectService serviceImplementation="com.creatormc.dsh.settings.DshProjectProcessService"/>
-        <applicationConfigurable id="com.creatormc.dsh.settings"
-                                 parentId="tools"
-                                 key="settings.name"
-                                 bundle="messages.MyMessageBundle"
-                                 instance="com.creatormc.dsh.settings.DshSettingsConfigurable"/>
-        <postStartupActivity implementation="com.creatormc.dsh.settings.DshProjectStartupActivity"/>
+        <projectService serviceImplementation="com.creatormc.dsh.settings.DshProjectSessionService"/>
+        <projectService serviceImplementation="com.creatormc.dsh.ui.DshReferenceInsertionService"/>
+        <projectConfigurable id="com.creatormc.dsh.settings"
+                             parentId="tools"
+                             key="settings.name"
+                             bundle="messages.MyMessageBundle"
+                             instance="com.creatormc.dsh.settings.DshSettingsConfigurable"/>
     </extensions>
+    <actions>
+        <action id="com.creatormc.dsh.ReferFile"
+                class="com.creatormc.dsh.reference.ReferFileAction"
+                icon="/icons/dshRefer.svg">
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+        <action id="com.creatormc.dsh.ReferContainingFolder"
+                class="com.creatormc.dsh.reference.ReferContainingFolderAction"
+                icon="/icons/dshRefer.svg">
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+        <action id="com.creatormc.dsh.ReferFolder"
+                class="com.creatormc.dsh.reference.ReferFolderAction"
+                icon="/icons/dshRefer.svg">
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+        </action>
+        <action id="com.creatormc.dsh.ReferCodeSnippet"
+                class="com.creatormc.dsh.reference.ReferCodeSnippetAction"
+                icon="/icons/dshRefer.svg">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+    </actions>
 </idea-plugin>
