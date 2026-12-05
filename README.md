@@ -1,48 +1,65 @@
-# DSH
+# DSH — 在 JetBrains IDE 中使用 DeepSeek Harness
 
-Open DeepSeek Harness in an IDE tool window. Start a locally installed DSH command or connect to a running server.
-Use the context menus in the editor and Project view to add file, folder, and line-range references to a DSH draft.
-The plugin does not bundle the DSH service.
+[简体中文](README.md) | [English](README.en.md)
 
-在 IDE 工具窗口中使用 DeepSeek Harness。你可以启动本机已安装的 DSH 命令，或连接正在运行的服务。
-通过编辑器和项目视图的右键菜单，可将文件、目录或所选代码的行范围作为引用添加到 DSH 草稿。插件不内置 DSH 服务。
+在 IDE 的工具窗口中打开 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH），并通过右键菜单尝试将项目文件、目录和代码选区的路径引用加入草稿。本插件由 CreatorMC 维护，既可以启动本机已有的 DSH 命令，也可以连接正在运行的 DSH Web 服务；**不捆绑或安装 DSH 服务**。
 
-## Connect to DeepSeek Harness
+## 开发初衷
 
-Open **Settings → Tools → DeepSeek Harness** and choose one of the following:
+写 DSH 草稿时，我希望直接引用正在看的文件或选中的几行，不必手动填写路径和行号；本地启动时也希望自己选择 `DSH_HOME`。因此做了这个轻量的 IDE 集成。
 
-- **Local startup:** enter or browse for the DSH command. Windows supports a `.cmd` launcher; on macOS and Linux,
-  select the DSH executable or an executable script (not a shell command line).
-- **Remote connection:** enter the Web address of a running DeepSeek Harness server. Use HTTPS on untrusted networks.
+## 主要功能
 
-Apply the settings and open the **DeepSeek Harness** tool window. If automatic startup is disabled, use **Start** or
-**Connect** in settings instead.
+- **本地或远程使用：**在右侧 **DeepSeek Harness** 工具窗口打开本地 DSH Web 界面，或连接已有服务。可以在工具窗口首次显示时自动启动／连接，也可以手动操作。
+- **草稿引用：**在编辑器或 Project 项目视图的右键菜单中引用项目内的文件、文件夹或编辑器选区。例如 `@src/Main.kt:12-18`；行号从 1 开始，包含首尾行。插件尝试向当前 DSH 草稿插入引用文本，**不会粘贴源码或替你发送消息**。
+- **工具窗口快捷操作：**通过 **⋮** 菜单打开当前入口的系统浏览器页面或插件设置；也可以在 **⋮ → 标题栏按钮** 中分别固定这两个按钮。打开浏览器操作仅在当前会话有入口地址时可用。
 
-For local startup, leave **DSH_HOME directory** empty to inherit the `DSH_HOME` environment variable from the IDE.
-If the variable is unset or blank, DSH uses `~/.dsh` on Windows, macOS, and Linux. Entering or selecting a directory
-takes precedence. Existing saved paths stay configured; clear the field and apply the settings to use the inherited value.
+引用菜单仅适用于项目目录内的本地文件；代码片段引用需要可编辑文件中的非空单光标选区。草稿插入依赖可用的内嵌浏览器和当前页面的可编辑草稿，不能保证每次都成功。设置中可选“添加引用时同时复制到系统剪贴板”（默认关闭）；启用后，即使草稿未插入成功，也可能复制引用文本。
 
-## Tool window shortcuts
+## 安装与要求
 
-In the **DeepSeek Harness** tool window, open **⋮** and choose **Open in Browser** to open the current local or remote
-Harness entry in your system browser, or **Open Plugin Settings** to configure it. The browser action is disabled
-until the current session has an address.
+- 使用内嵌网页需要 IDE 运行环境支持 JCEF。插件声明的最低 IDE 构建号为 `252.25557`；默认开发及测试目标为 IntelliJ IDEA `2025.3.6.2`，不代表所有 JetBrains IDE、系统和 JCEF 组合都已验证。
+- 本地模式须先自行准备 [DSH](https://github.com/deepseek-ai/deepseek-harness) 命令；远程模式须有可访问的 DSH Web 服务。插件不附带或自动安装 DSH。
+- 从源码安装：使用 JDK 21 按下方“开发与构建”生成 ZIP，在 IDE 中选择 **设置 → 插件 → ⚙ → 从磁盘安装插件…**，选取 `build/distributions/DSHJetbrainsPlugin-0.1.0.zip`，**不要解压**。JDK 21 是源码构建要求，不是要求每位使用者额外安装 JDK。
 
-Under **⋮ → Title Bar Buttons**, check either action to show its icon to the left of **⋮**. Uncheck it to hide the icon.
-Both commands remain in the menu, and your choices are remembered across projects.
+## 快速开始
 
-## 从 IDE 插入引用后输入中文
+1. 打开 **设置 → 工具 → DeepSeek Harness**，选择一种连接方式：
+   - **本地启动：**填写或选择 DSH 命令路径。Windows 可使用 `.cmd` 启动脚本；macOS／Linux 可使用可执行文件或可执行脚本，而不是整行 shell 命令。启动端口留空时自动选择可用端口。
+   - **远程连接：**填写正在运行的 DSH Web 服务的完整 HTTP(S) 地址；在不可信网络上建议使用 HTTPS。
+2. 应用设置，打开右侧 **DeepSeek Harness** 工具窗口。默认在工具窗口首次实际显示时启动或连接，**不会仅因打开项目就启动**。关闭自动启动后，可在设置页点击 **启动**或**连接**。缺少必要配置时，工具窗口会提供设置入口。
+3. 在 Project 项目视图或编辑器中右键单击符合条件的文件／目录／选区，选择“添加…引用至 DSH 草稿”。引用使用项目相对路径；目录以 `/` 结尾，路径含空格时加引号，选区附带 `:起始行-结束行`。如草稿未出现引用，请检查工具窗口中的浏览器和页面草稿是否可用。
 
-插件为每个内嵌 JCEF 浏览器尝试启用输入法修复，不按操作系统、IDE 构建号或 JCEF 版本筛选。使用 JetBrains 离屏输入法适配器时：
+本地启动的 **DSH_HOME 目录**留空时，插件继承 IDE 进程的 `DSH_HOME`；该变量未设置或为空时，由 DSH 自行采用其默认目录 `~/.dsh`。填写或选择目录则覆盖继承值。
 
-- 从 IDE 插入文件或目录引用后，不移动光标直接输入中文，首字接在引用之后。
-- 如果主动选中一段文字再输入，首字只替换选中的部分，未选中的内容不变。
+## 远程地址与隐私
 
-使用原生窗口输入，或组件没有可安全接管的输入法监听器时，插件保留原有输入行为。
+远程地址须为具有有效主机的 HTTP(S) URL，不能包含内嵌用户名或密码。设置页的 **连接**可在当前项目试用尚未保存的输入；点击**应用**才保存为同一 IDE 下各项目共享的设置。
 
-## Build and install from disk
+保存地址时，协议、主机、端口和路径写入普通设置；查询串与片段（如 `?token=…#chat`）保存到 IDE 的 Password Safe，重新打开设置时不回显。**请勿把令牌放在路径中。** 如果私密部分无法保存或读取，插件会报错或要求重新输入完整地址，不会改用明文保存或以缺失后缀的地址继续连接。内嵌浏览器需要加载完整地址；主动点击“在浏览器中打开”才会把完整入口交给系统浏览器。断开远程连接只关闭当前项目的插件会话，不会停止远程服务或清除已保存地址。
 
-With JDK 21, run `./gradlew test buildPlugin` (Windows: `.\gradlew.bat test buildPlugin`). In the IDE, go to
-**Settings → Plugins → ⚙ → Install Plugin from Disk…** and select the ZIP from `build/distributions/` without unpacking it.
+## 中文输入说明
 
-[Report an issue](https://github.com/CreatorMC/dsh-jetbrains-plugin/issues) · [MIT License](LICENSE)
+插件会尝试为内嵌 JCEF 浏览器启用输入法适配，但仅在离屏浏览器使用受支持的 JetBrains 输入法监听器时接管；原生窗口输入或无法安全接管的组件保持原有行为。在适用的环境中，从 IDE 插入引用后直接输入中文，首字应接在引用之后；若先主动选中草稿文字，输入应只替换选中内容。这不代表所有 IDE、系统或输入法组合均已验证。
+
+## 开发与构建
+
+需要 JDK 21 和仓库自带的 Gradle Wrapper。在 macOS／Linux 运行：
+
+```sh
+sh ./gradlew test buildPlugin
+# 启动带插件的开发 IDE：sh ./gradlew runIde
+```
+
+在 Windows PowerShell 运行：
+
+```powershell
+.\gradlew.bat test buildPlugin
+# 启动带插件的开发 IDE：.\gradlew.bat runIde
+```
+
+以上命令构建并运行测试；它们不等于在所有 JetBrains IDE 中完成实际使用验证。
+
+## 许可
+
+本项目基于 [MIT License](LICENSE) 开源。
