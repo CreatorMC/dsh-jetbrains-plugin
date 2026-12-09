@@ -6,7 +6,6 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.ui.jcef.JBCefApp
 import com.intellij.ui.jcef.JBCefBrowser
 import java.net.URI
-import java.util.concurrent.atomic.AtomicReference
 import javax.swing.JComponent
 import javax.swing.SwingUtilities
 import org.cef.browser.CefBrowser
@@ -29,7 +28,10 @@ internal class JcefBrowserSurface private constructor(
     override val component: JComponent = browser.component
     override val supportsDraftInsertion: Boolean = true
     private val load = BrowserLoadObserver()
-    private val pendingUri = AtomicReference<URI?>()
+    private val navigation = BrowserInitialNavigation(load) { uri ->
+        // JBCefBrowser.loadURL 会在调试日志中记录完整 URL，而查询参数可能包含令牌。
+        browser.cefBrowser.loadURL(uri.toASCIIString())
+    }
 
     private val draftIme = try {
         DraftImeGuard.attach(browser.cefBrowser)
@@ -44,7 +46,11 @@ internal class JcefBrowserSurface private constructor(
         val cefBrowser = browser.cefBrowser
         client.addLifeSpanHandler(object : CefLifeSpanHandlerAdapter() {
             override fun onAfterCreated(browser: CefBrowser) {
-                SwingUtilities.invokeLater { loadPendingUri() }
+                navigation.onCreated()
+            }
+
+            override fun onBeforeClose(browser: CefBrowser) {
+                navigation.onClosed()
             }
         }, cefBrowser)
         client.addLoadHandler(object : CefLoadHandlerAdapter() {
@@ -97,21 +103,11 @@ internal class JcefBrowserSurface private constructor(
         }, cefBrowser)
     }
 
-    override fun navigate(uri: URI, onResult: ((BrowserLoadResult) -> Unit)?) {
-        if (!load.start(onResult)) return
-        pendingUri.set(uri)
-        val loadIfCreated = Runnable {
-            if (load.isDisposed) pendingUri.set(null)
-            else if (browser.isCefBrowserCreated) loadPendingUri()
-        }
-        if (SwingUtilities.isEventDispatchThread()) loadIfCreated.run()
-        else SwingUtilities.invokeLater(loadIfCreated)
-    }
+    override fun navigate(uri: URI, onResult: ((BrowserLoadResult) -> Unit)?) = navigation.navigate(uri, onResult)
 
     override fun tryInsertDraftText(text: String) {
-        if (load.isDisposed || !SwingUtilities.isEventDispatchThread()) return
+        if (!SwingUtilities.isEventDispatchThread() || !navigation.isReady) return
         try {
-            if (!browser.isCefBrowserCreated) return
             val cefBrowser = browser.cefBrowser
             val script = DraftInsertionScript.create(text)
             val source = cefBrowser.url
@@ -124,22 +120,8 @@ internal class JcefBrowserSurface private constructor(
         }
     }
 
-    private fun loadPendingUri() {
-        val uri = pendingUri.getAndSet(null) ?: return
-        if (load.isDisposed) return
-        try {
-            // JBCefBrowser.loadURL 会在调试日志中记录完整 URL，而查询参数可能包含令牌。
-            browser.cefBrowser.loadURL(uri.toASCIIString())
-        } catch (_: Exception) {
-            load.report(BrowserLoadResult.Unavailable)
-        } catch (_: LinkageError) {
-            load.report(BrowserLoadResult.Unavailable)
-        }
-    }
-
     override fun dispose() {
-        if (!load.dispose()) return
-        pendingUri.set(null)
+        if (!navigation.dispose()) return
         draftIme?.close()
         // 浏览器拥有默认的 JCEF 客户端；释放浏览器时，客户端及其处理器也会一并释放。
         Disposer.dispose(browser)
@@ -148,7 +130,8 @@ internal class JcefBrowserSurface private constructor(
     companion object {
         fun create(parentDisposable: Disposable): BrowserSurface {
             check(JBCefApp.isSupported()) { DshBundle.message("browser.fallback") }
-            val browser = JBCefBrowser()
+            // 先注册生命周期处理器，再由 UI 组件的显示触发原生浏览器创建。
+            val browser = JBCefBrowser.createBuilder().setCreateImmediately(false).build()
             try {
                 val surface = JcefBrowserSurface(browser)
                 Disposer.register(parentDisposable, surface)

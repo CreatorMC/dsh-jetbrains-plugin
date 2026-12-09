@@ -14,6 +14,12 @@ import com.intellij.openapi.actionSystem.PlatformCoreDataKeys
 import com.intellij.openapi.actionSystem.UiDataProvider
 import com.intellij.openapi.actionSystem.impl.PresentationFactory
 import com.intellij.openapi.actionSystem.impl.Utils
+import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.editor.EditorFactory
+import com.intellij.openapi.editor.LogicalPosition
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
@@ -26,7 +32,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import javax.swing.JPanel
 import javax.swing.SwingUtilities
 
-/** A disk-backed project: the production resolver requires a local file below project.baseDir. */
+/** A disk-backed project: references are relative to the local directory at project.basePath. */
 class ProjectViewReferenceActionTest : HeavyPlatformTestCase() {
     private val root get() = getOrCreateProjectBaseDir()
     private lateinit var folder: VirtualFile
@@ -37,7 +43,7 @@ class ProjectViewReferenceActionTest : HeavyPlatformTestCase() {
     override fun setUp() {
         super.setUp()
         folder = VfsTestUtil.createDir(root, "refs")
-        file = VfsTestUtil.createFile(folder, "example.txt")
+        file = VfsTestUtil.createFile(folder, "example.txt", "one\ntwo\nthree\n")
         val psi = PsiManager.getInstance(project)
         fileNode = PsiFileNode(project, checkNotNull(psi.findFile(file)), ViewSettings.DEFAULT)
         folderNode = PsiDirectoryNode(project, checkNotNull(psi.findDirectory(folder)), ViewSettings.DEFAULT)
@@ -127,31 +133,115 @@ class ProjectViewReferenceActionTest : HeavyPlatformTestCase() {
         assertMenu(context(single = checkNotNull(root.parent)))
     }
 
-    // Exact key presence is part of the contract. No IDE data rules may synthesize an absent key here.
-    private fun context(items: Array<out Any>? = null, files: Array<VirtualFile>? = null, single: VirtualFile? = null) =
-        DataContext { key ->
-            when (key) {
-                CommonDataKeys.PROJECT.name -> project
-                PlatformCoreDataKeys.SELECTED_ITEMS.name -> items
-                CommonDataKeys.VIRTUAL_FILE_ARRAY.name -> files
-                CommonDataKeys.VIRTUAL_FILE.name -> single
-                else -> null
+    fun testUsesBasePathAsTheReferenceRoot() {
+        val nestedProject = projectWithBasePath(folder.path)
+        assertMenu(context(single = file, contextProject = nestedProject), filePath = "example.txt", containingFolder = ".")
+        assertMenu(context(single = folder, contextProject = nestedProject), folderPath = ".")
+        assertMenu(context(single = root, contextProject = nestedProject))
+    }
+
+    fun testRejectsMissingOrUnavailableProjectRoots() {
+        val disposedProject = object : Project by project {
+            override fun isDisposed() = true
+        }
+        for (unavailable in listOf(
+            null, ProjectManager.getInstance().defaultProject, disposedProject,
+            projectWithBasePath(null), projectWithBasePath(""),
+            projectWithBasePath("${root.path}/missing-root"), projectWithBasePath(file.path),
+        )) {
+            assertMenu(context(single = file, contextProject = unavailable))
+            withEditor(file) { editor ->
+                assertMenu(context(editor = editor, contextProject = unavailable), place = ActionPlaces.EDITOR_POPUP)
             }
         }
+    }
 
-    private fun assertMenu(context: DataContext, filePath: String? = null, containingFolder: String? = null, folderPath: String? = null) {
+    fun testEditorFileFolderAndSnippet() {
+        withEditor(file) { editor ->
+            val editorContext = context(editor = editor, single = folder)
+            assertMenu(editorContext, filePath = "refs/example.txt", containingFolder = "refs", place = ActionPlaces.EDITOR_POPUP)
+            // The selection ends at the beginning of line 3, so only lines 1 and 2 are referenced.
+            editor.selectionModel.setSelection(1, editor.document.getLineStartOffset(2))
+            assertMenu(editorContext, snippet = DshReference("refs/example.txt", DshReference.Kind.FILE, LineRange(1, 2)), place = ActionPlaces.EDITOR_POPUP)
+
+            assertNotNull(editor.caretModel.addCaret(LogicalPosition(2, 1), false))
+            assertMenu(editorContext, place = ActionPlaces.EDITOR_POPUP)
+        }
+        val topFile = VfsTestUtil.createFile(root, "top.txt", "text")
+        withEditor(topFile) { editor ->
+            assertMenu(context(editor = editor), filePath = "top.txt", containingFolder = ".", place = ActionPlaces.EDITOR_POPUP)
+        }
+    }
+
+    fun testRejectsOutsideFileInProjectViewAndEditor() {
+        val outside = VfsTestUtil.createFile(checkNotNull(root.parent), "${root.name}-outside.txt", "outside")
+        try {
+            assertMenu(context(single = outside))
+            withEditor(outside) { editor ->
+                val editorContext = context(editor = editor)
+                assertMenu(editorContext, place = ActionPlaces.EDITOR_POPUP)
+                editor.selectionModel.setSelection(0, editor.document.textLength)
+                assertMenu(editorContext, place = ActionPlaces.EDITOR_POPUP)
+            }
+        } finally {
+            VfsTestUtil.deleteFile(outside)
+        }
+    }
+
+    // Keep the real project's other properties, including its old base directory, unchanged.
+    private fun projectWithBasePath(path: String?): Project = object : Project by project {
+        override fun getBasePath(): String? = path
+    }
+
+    private fun withEditor(file: VirtualFile, assertions: (Editor) -> Unit) {
+        val document = checkNotNull(FileDocumentManager.getInstance().getDocument(file))
+        val factory = EditorFactory.getInstance()
+        val editor = factory.createEditor(document, project, file, false)
+        try {
+            assertions(editor)
+        } finally {
+            factory.releaseEditor(editor)
+        }
+    }
+
+    // Exact key presence is part of the contract. No IDE data rules may synthesize an absent key here.
+    private fun context(
+        items: Array<out Any>? = null,
+        files: Array<VirtualFile>? = null,
+        single: VirtualFile? = null,
+        editor: Editor? = null,
+        contextProject: Project? = project,
+    ) = DataContext { key ->
+        when (key) {
+            CommonDataKeys.PROJECT.name -> contextProject
+            PlatformCoreDataKeys.SELECTED_ITEMS.name -> items
+            CommonDataKeys.VIRTUAL_FILE_ARRAY.name -> files
+            CommonDataKeys.VIRTUAL_FILE.name -> single
+            CommonDataKeys.EDITOR.name -> editor
+            else -> null
+        }
+    }
+
+    private fun assertMenu(
+        context: DataContext,
+        filePath: String? = null,
+        containingFolder: String? = null,
+        folderPath: String? = null,
+        snippet: DshReference? = null,
+        place: String = ActionPlaces.PROJECT_VIEW_POPUP,
+    ) {
         fun check(action: ReferenceAction, kind: ReferenceActionKind, expected: DshReference?) {
-            val event = AnActionEvent.createEvent(action, context, null, ActionPlaces.PROJECT_VIEW_POPUP, ActionUiKind.POPUP, null)
+            val event = AnActionEvent.createEvent(action, context, null, place, ActionUiKind.POPUP, null)
             // Start in the opposite state to verify update actually changes both flags. Never invoke actionPerformed.
             event.presentation.isEnabledAndVisible = expected == null
             action.update(event)
             assertEquals("$kind visible", expected != null, event.presentation.isVisible)
             assertEquals("$kind enabled", expected != null, event.presentation.isEnabled)
-            assertEquals("$kind reference", expected, ReferenceResolver.resolve(event, project, kind))
+            assertEquals("$kind reference", expected, event.project?.let { ReferenceResolver.resolve(event, it, kind) })
         }
         check(ReferFileAction(), ReferenceActionKind.FILE, filePath?.let { DshReference(it, DshReference.Kind.FILE) })
         check(ReferContainingFolderAction(), ReferenceActionKind.CONTAINING_FOLDER, containingFolder?.let { DshReference(it, DshReference.Kind.DIRECTORY) })
         check(ReferFolderAction(), ReferenceActionKind.FOLDER, folderPath?.let { DshReference(it, DshReference.Kind.DIRECTORY) })
-        check(ReferCodeSnippetAction(), ReferenceActionKind.SNIPPET, null)
+        check(ReferCodeSnippetAction(), ReferenceActionKind.SNIPPET, snippet)
     }
 }

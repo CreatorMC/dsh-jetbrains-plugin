@@ -12,6 +12,7 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.IconLoader
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 
@@ -56,13 +57,20 @@ class ReferCodeSnippetAction : ReferenceAction(ReferenceActionKind.SNIPPET, "ref
 
 /** 只根据触发菜单的上下文解析引用，不从当前活动的编辑器推断。 */
 internal object ReferenceResolver {
-    fun resolve(event: AnActionEvent, project: Project, kind: ReferenceActionKind): DshReference? = when (event.place) {
-        ActionPlaces.PROJECT_VIEW_POPUP -> resolveProjectView(event, project, kind)
-        ActionPlaces.EDITOR_POPUP -> resolveEditor(event, project, kind)
-        else -> null
+    fun resolve(event: AnActionEvent, project: Project, kind: ReferenceActionKind): DshReference? {
+        if (project.isDisposed || project.isDefault) return null
+        // 与本地 DSH 启动使用同一个项目目录，不在菜单更新时同步刷新 VFS。
+        val basePath = project.basePath?.takeIf { it.isNotBlank() } ?: return null
+        val root = LocalFileSystem.getInstance().findFileByPath(basePath) ?: return null
+        if (!root.isValid || !root.isDirectory || !root.isInLocalFileSystem) return null
+        return when (event.place) {
+            ActionPlaces.PROJECT_VIEW_POPUP -> resolveProjectView(event, root, kind)
+            ActionPlaces.EDITOR_POPUP -> resolveEditor(event, root, kind)
+            else -> null
+        }
     }
 
-    private fun resolveProjectView(event: AnActionEvent, project: Project, kind: ReferenceActionKind): DshReference? {
+    private fun resolveProjectView(event: AnActionEvent, root: VirtualFile, kind: ReferenceActionKind): DshReference? {
         if (kind == ReferenceActionKind.SNIPPET) return null
         // 平台会从文件数组中过滤掉非文件项，所以要先检查原始选中节点的数量。
         val items = event.getData(PlatformCoreDataKeys.SELECTED_ITEMS)
@@ -75,23 +83,22 @@ internal object ReferenceResolver {
         val file = files?.single() ?: singleFile ?: itemFile ?: return null
         if (singleFile != null && singleFile != file) return null
         if (itemFile != null && itemFile != file) return null
-        return resolveProjectFile(project, file, kind)
+        return resolveProjectFile(root, file, kind)
     }
 
-    private fun resolveProjectFile(project: Project, file: VirtualFile, kind: ReferenceActionKind): DshReference? {
+    private fun resolveProjectFile(root: VirtualFile, file: VirtualFile, kind: ReferenceActionKind): DshReference? {
         if (!file.isValid || !file.isInLocalFileSystem) return null
-        val root = project.baseDir ?: return null
         if (!VfsUtilCore.isAncestor(root, file, false)) return null
         return when {
-            kind == ReferenceActionKind.FOLDER && file.isDirectory -> referenceFor(project, file, DshReference.Kind.DIRECTORY)
-            kind == ReferenceActionKind.FILE && !file.isDirectory -> referenceFor(project, file, DshReference.Kind.FILE)
+            kind == ReferenceActionKind.FOLDER && file.isDirectory -> referenceFor(root, file, DshReference.Kind.DIRECTORY)
+            kind == ReferenceActionKind.FILE && !file.isDirectory -> referenceFor(root, file, DshReference.Kind.FILE)
             kind == ReferenceActionKind.CONTAINING_FOLDER && !file.isDirectory ->
-                file.parent?.let { referenceFor(project, it, DshReference.Kind.DIRECTORY) }
+                file.parent?.let { referenceFor(root, it, DshReference.Kind.DIRECTORY) }
             else -> null
         }
     }
 
-    private fun resolveEditor(event: AnActionEvent, project: Project, kind: ReferenceActionKind): DshReference? {
+    private fun resolveEditor(event: AnActionEvent, root: VirtualFile, kind: ReferenceActionKind): DshReference? {
         if (kind == ReferenceActionKind.FOLDER) return null
         val editor = CommonDataKeys.HOST_EDITOR.getData(event.dataContext)
             ?: CommonDataKeys.EDITOR.getData(event.dataContext)
@@ -100,7 +107,6 @@ internal object ReferenceResolver {
         val virtualFile = FileDocumentManager.getInstance().getFile(editor.document) ?: editor.virtualFile ?: return null
         if (FileDocumentManager.getInstance().getDocument(virtualFile) !== editor.document) return null
         if (!virtualFile.isValid || virtualFile.isDirectory || !virtualFile.isInLocalFileSystem) return null
-        val root = project.baseDir ?: return null
         if (!VfsUtilCore.isAncestor(root, virtualFile, false)) return null
         val selection = editor.selectionModel
         if (kind == ReferenceActionKind.SNIPPET) {
@@ -111,24 +117,23 @@ internal object ReferenceResolver {
                 editor.document.textLength, editor.document::getLineNumber,
                 selection.selectionStart, selection.selectionEnd,
             ) ?: return null
-            return referenceFor(project, virtualFile, DshReference.Kind.FILE, lines)
+            return referenceFor(root, virtualFile, DshReference.Kind.FILE, lines)
         }
         if (selection.hasSelection()) return null
         return when (kind) {
-            ReferenceActionKind.FILE -> referenceFor(project, virtualFile, DshReference.Kind.FILE)
+            ReferenceActionKind.FILE -> referenceFor(root, virtualFile, DshReference.Kind.FILE)
             ReferenceActionKind.CONTAINING_FOLDER ->
-                virtualFile.parent?.let { referenceFor(project, it, DshReference.Kind.DIRECTORY) }
+                virtualFile.parent?.let { referenceFor(root, it, DshReference.Kind.DIRECTORY) }
             else -> null
         }
     }
 
     private fun referenceFor(
-        project: Project,
+        root: VirtualFile,
         file: VirtualFile,
         kind: DshReference.Kind,
         lines: LineRange? = null,
     ): DshReference? {
-        val root = project.baseDir ?: return null
         if (!file.isValid || !file.isInLocalFileSystem || !VfsUtilCore.isAncestor(root, file, false)) return null
         val path = if (file == root) "." else VfsUtilCore.getRelativePath(file, root, '/') ?: return null
         return DshReference(path, kind, lines)
